@@ -1,8 +1,8 @@
 package com.stellar.exile.core
 object GameConfig {
     const val TICK_INTERVAL_MS = 1000L
+    const val REACTOR_UPGRADE_COST_BASE = 500 // <--- ДОБАВЛЕНО СЮДА
     
-    // ID Ивентов
     const val EVENT_NONE = 0
     const val EVENT_BEAR_HUNT = 1
     const val EVENT_LUCKY_WHEEL = 2
@@ -14,7 +14,7 @@ object GameConfig {
     const val EVENT_ALLIANCE_DONATE = 8
     
     fun getEventName(id: Int): String = when(id) {
-        1 -> "СИМУЛЯЦИЯ ОХОТЫ НА ЛЕВИАФАНА"
+        1 -> "ОХОТА НА ЛЕВИАФАНА"
         2 -> "КОЛЕСО СИНГУЛЯРНОСТИ"
         3 -> "ОБОРОНА АСТЕРОИДА"
         4 -> "СИМУЛЯЦИЯ ВОЙНЫ СЕКТОРОВ"
@@ -28,5 +28,5 @@ object GameConfig {
     val TROOP_EXO = "Экзо-скелеты"
     val TROOP_STRIKER = "Штурмовики"
     val TROOP_DRONE = "Дроны-снайперы"
-    val HERO_GEN_1 = listOf("Капитан Вэнс", "Инженер Рэй")
+    val ADVISOR_NAMES = listOf("Советник по Добыче", "Советник по Бою", "Советник по Науке")
 }
