@@ -1,5 +1,24 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("com.google.devtools.ksp") }
 android {
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("KEYSTORE_FILE") ?: "stellar-release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release") // Применяем ключ
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        debug {
+            // Debug можно оставить как есть или тоже подписать этим ключом
+        }
+    }
     namespace = "com.stellar.exile"
     compileSdk = 34
     defaultConfig { applicationId = "com.stellar.exile"; minSdk = 29; targetSdk = 34; versionCode = 1; versionName = "1.0.0-mvp" }
