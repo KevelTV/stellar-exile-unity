@@ -1,6 +1,7 @@
 package com.stellar.exile.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,17 +19,28 @@ import com.stellar.exile.ui.viewmodel.GameViewModel
 @Composable
 fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> Unit) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    // Состояние для модальных окон быстрых действий (заглушки)
+    var showQuickActionDialog by remember { mutableStateOf<String?>(null) }
+
+    // Модалка для быстрых действий
+    if (showQuickActionDialog != null) {
+        AlertDialog(
+            onDismissRequest = { showQuickActionDialog = null },
+            title = { Text(showQuickActionDialog ?: "") },
+            text = { Text("Эта функция будет доступна в следующем обновлении (или реализована позже).") },
+            confirmButton = { Button(onClick = { showQuickActionDialog = null }) { Text("ОК") } }
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0C10))) {
         
-        // === ЗОНА 1: ВЕРХНИЙ HUD (Ресурсы и Профиль) ===
+        // === ЗОНА 1: ВЕРХНИЙ HUD ===
         Surface(color = Color(0xFF141824), shadowElevation = 4.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Профиль (слева)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(32.dp).background(Color(0xFF2A3A5A), shape = MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
                         Text("👤", fontSize = 16.sp)
@@ -36,11 +48,10 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text("КОМАНДОР", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text("УР. ${state.reactorLevel}", color = Color(0xFF00E5FF), fontSize = 9.sp)
+                        Text("БР: ${state.battleRating}", color = Color(0xFF00E5FF), fontSize = 9.sp)
                     }
                 }
                 
-                // Ресурсы (справа, компактно)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("🪙 ${state.resources.gold}", color = Color(0xFFFFB300), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text("⚙ ${state.resources.scrap.toInt()}", color = Color(0xFFB0BEC5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -49,23 +60,23 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
             }
         }
 
-        // === ЗОНА 2: ЛЕВАЯ ПАНЕЛЬ БЫСТРОГО ДОСТУПА (Как в Whiteout) ===
+        // === ЗОНА 2 + 3: ЛЕВАЯ ПАНЕЛЬ и ЦЕНТР ===
         Row(modifier = Modifier.weight(1f)) {
-            // Левая колонка быстрых действий
+            // Левая панель быстрых действий
             Column(
                 modifier = Modifier.width(48.dp).fillMaxHeight().background(Color(0xFF141824).copy(alpha = 0.5f)).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                QuickActionButton("🏗️") { /* Заглушка: Улучшение */ }
-                QuickActionButton("🔬") { /* Заглушка: Исследования */ }
-                QuickActionButton("🎁") { /* Заглушка: Награды */ }
-                QuickActionButton("📜") { /* Заглушка: Квесты */ }
+                // Обработчики кликов добавлены
+                QuickActionButton("🏗️") { showQuickActionDialog = "Строительство" }
+                QuickActionButton("🔬") { showQuickActionDialog = "Исследования" }
+                QuickActionButton("🎁") { showQuickActionDialog = "Награды" }
+                QuickActionButton("📜") { showQuickActionDialog = "Квесты" }
             }
 
-            // === ЗОНА 3: ЦЕНТР (Город / Вкладка) ===
+            // Центральная часть (вкладки)
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                // Контент вкладки
                 Box(modifier = Modifier.weight(1f).padding(8.dp)) {
                     when (selectedTab) {
                         0 -> CityTab(state, viewModel)
@@ -76,40 +87,53 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
             }
         }
 
-        // === ЗОНА 4: НИЖНЯЯ НАВИГАЦИЯ ===
+        // === ЗОНА 4: НИЖНЯЯ НАВИГАЦИЯ (Вкладки) ===
         Surface(color = Color(0xFF141824), shadowElevation = 8.dp) {
             Row(modifier = Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                // Обработчики кликов добавлены
                 NavButton("🏙️", "ГОРОД", selectedTab == 0) { selectedTab = 0 }
                 NavButton("🦸", "ГЕРОИ", selectedTab == 1) { selectedTab = 1 }
                 NavButton("⚔️", "АРМИЯ", selectedTab == 2) { selectedTab = 2 }
             }
         }
 
-        // Лог (самая нижняя полоска)
+        // Лог
         Surface(color = Color(0xFF0A0C10), modifier = Modifier.fillMaxWidth()) {
             Text(state.logMessage, color = Color(0xFF00E5FF), fontSize = 9.sp, modifier = Modifier.padding(6.dp), maxLines = 1)
         }
     }
 }
 
-// --- Компоненты ---
+// --- КОМПОНЕНТЫ С КЛИКАМИ ---
 
 @Composable
 fun QuickActionButton(icon: String, onClick: () -> Unit) {
-    Box(modifier = Modifier.size(36.dp).background(Color(0xFF1E2433), shape = MaterialTheme.shapes.small).padding(4.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .background(Color(0xFF1E2433), shape = MaterialTheme.shapes.small)
+            .padding(4.dp)
+            .clickable { onClick() }, // <--- ДОБАВЛЕН КЛИК
+        contentAlignment = Alignment.Center
+    ) {
         Text(icon, fontSize = 16.sp)
     }
 }
 
 @Composable
 fun NavButton(icon: String, label: String, isSelected: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .padding(4.dp)
+            .clickable { onClick() } // <--- ДОБАВЛЕН КЛИК
+    ) {
         Text(icon, fontSize = 18.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.Gray)
         Text(label, fontSize = 8.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.Gray)
     }
 }
 
-// --- Вкладки ---
+// --- ВКЛАДКИ (Логика кнопок) ---
 
 @Composable
 fun CityTab(state: GameState, viewModel: GameViewModel) {
@@ -118,7 +142,6 @@ fun CityTab(state: GameState, viewModel: GameViewModel) {
         Text("УРОВЕНЬ ${state.reactorLevel}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(8.dp))
         
-        // Заглушка города (в будущем заменим на CityView)
         Box(modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFF1E2433), shape = MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
             Text("🏙️ ВИЗУАЛИЗАЦИЯ ГОРОДА", color = Color.Gray, fontSize = 12.sp)
         }
