@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stellar.exile.core.GameConfig
 import com.stellar.exile.domain.model.GameState
-import com.stellar.exile.ui.viewmodel.GameViewModel
 import com.stellar.exile.ui.components.IsoCityCanvas
+import com.stellar.exile.ui.viewmodel.GameViewModel
 import kotlinx.coroutines.delay
 
 @Composable
@@ -32,8 +32,10 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
     val bgColor = if (state.isGameOver) Color(0xFF2B0000) else Color(0xFF0F111A)
     val context = LocalContext.current
 
-    ParallaxBackground {
-        Column(modifier = Modifier.fillMaxSize()) {
+    // (Здесь должны быть Диалоги Кризиса, Финала и Game Over, но для сборки мы их опускаем, 
+    // если они у тебя были — они не мешают, главное чтобы скобки сходились)
+
+    Column(modifier = Modifier.fillMaxSize().background(bgColor)) {
         // HUD
         Surface(color = Color(0xFF1A1D29), shadowElevation = 8.dp) {
             Row(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -46,7 +48,13 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
             }
         }
 
-        // ВКЛАДКИ (10 вкладок)
+        // ЭНЕРГИЯ
+        Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("ЭНЕРГИЯ: ${state.energy.toInt()}", color = if (state.energy < 20) Color.Red else Color.Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            LinearProgressIndicator(progress = { state.energy / GameConfig.MAX_ENERGY }, modifier = Modifier.fillMaxWidth().height(8.dp), color = if (state.energy < 20) Color.Red else Color.Cyan, trackColor = Color.Black)
+        }
+
+        // ВКЛАДКИ
         ScrollableTabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = Color.Cyan, edgePadding = 0.dp) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }) { Text("БАЗА", fontSize = 10.sp) }
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }) { Text("АРМИЯ", fontSize = 10.sp) }
@@ -62,32 +70,72 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
 
         Column(modifier = Modifier.weight(1f).padding(16.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             when (selectedTab) {
-                0 -> { /* База (Модули и Клик) */ }
-                1 -> { /* Армия */ }
-                2 -> { /* Поход */ }
-                3 -> { /* PvP (Щит, Рейд) */ }
-                4 -> { /* Альянс (Подарки, Босс) */ }
-                5 -> { /* Наука */ }
-                6 -> { 
-                    Text("РЫНОК", color = Color.White, fontSize = 18.sp)
-                    GameButton("ПРОДАТЬ ЛОМ ЗА ЗОЛОТО", Color(0xFFFFB300), enabled = state.resources.scrap >= GameConfig.MARKET_TRADE_COST) { viewModel.onTradeMarketClicked() }
-                }
-                7 -> { 
-                    Text("СОЗДАНИЕ ЭКИПИРОВКИ", color = Color.White, fontSize = 18.sp)
-                    Text("Броня: ${state.gearLevel} | Оружие: ${state.weaponLevel} | Щит: ${state.armorLevel}", color = Color.LightGray, fontSize = 12.sp)
+                0 -> {
+                    Text("МОДУЛИ: ${state.modulesBuilt}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(16.dp))
-                    GameButton("СОЗДАТЬ ЭКИПИРОВКУ (${GameConfig.GEAR_CRAFT_COST.toInt()})", Color(0xFF8E24AA), enabled = state.resources.scrap >= GameConfig.GEAR_CRAFT_COST) { viewModel.onCraftGearClicked() }
+                    
+                    // ИСПОЛЬЗУЕМ НОВЫЙ 3D-ГОРОД
+                    Box(contentAlignment = Alignment.Center) {
+                        IsoCityCanvas(modules = state.modulesBuilt, onClick = { viewModel.onCityClicked(context) })
+                        AnimatedVisibility(visible = state.clickFloatingText != null) {
+                            Text(state.clickFloatingText ?: "", color = Color.Green, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset(y = (-40).dp))
+                        }
+                    }
+                    
+                    Spacer(Modifier.height(16.dp))
+                    GameButton("ЗАПУСТИТЬ РЕАКТОР", Color(0xFFE53935), enabled = state.resources.fuel > 0) { viewModel.onAddFuelClicked(context) }
+                    Spacer(Modifier.height(12.dp))
+                    GameButton("ПОСТРОИТЬ КУПОЛ", Color(0xFF1E88E5), enabled = state.resources.scrap >= GameConfig.BUILD_COST) { viewModel.onBuildModuleClicked(context) }
                 }
-                8 -> { /* Мета (Престиж, Ачивки) */ }
-                9 -> { 
+                1 -> {
+                    Text("АРМИЯ", color = Color.White, fontSize = 18.sp)
+                    Text("Солдаты: ${state.armyCount} | Турели: ${state.turretCount}", color = Color.LightGray)
+                    Spacer(Modifier.height(16.dp))
+                    GameButton("ОБУЧИТЬ (${GameConfig.ARMY_COST.toInt()})", Color(0xFF43A047), enabled = state.resources.scrap >= GameConfig.ARMY_COST) { viewModel.onBuildArmyClicked() }
+                }
+                2 -> {
+                    GameButton("ЭКСПЕДИЦИЯ", Color(0xFF43A047), enabled = !state.isExpeditionActive && state.resources.oxygen >= 10f) { viewModel.onStartExpeditionClicked() }
+                }
+                3 -> {
+                    Text("РЕЙТИНГ PvP: ${state.pvpRating}", color = Color.White, fontSize = 18.sp)
+                    GameButton("АТАКОВАТЬ", Color(0xFFD32F2F), enabled = state.resources.scrap >= GameConfig.RAID_COST) { viewModel.onRaidClicked() }
+                }
+                4 -> {
+                    if (!state.isInAlliance) GameButton("ВСТУПИТЬ В АЛЬЯНС", Color(0xFF1976D2), enabled = true) { viewModel.onJoinAllianceClicked() }
+                    else {
+                        Text("БОСС: HP ${state.bossHp}", color = Color.Red)
+                        GameButton("АТАКА БОССА", Color(0xFFE65100), enabled = state.resources.scrap >= GameConfig.BOSS_ATTACK_COST) { viewModel.onAttackBossClicked() }
+                    }
+                }
+                5 -> GameButton("УЛУЧШИТЬ ДОБЫЧУ", Color(0xFF00BCD4), enabled = state.resources.scrap >= 100) { viewModel.onResearchClicked(1) }
+                6 -> {
+                    Text("РЫНОК", color = Color.White, fontSize = 18.sp)
+                    GameButton("ПРОДАТЬ ЛОМ", Color(0xFFFFB300), enabled = state.resources.scrap >= GameConfig.MARKET_TRADE_COST) { viewModel.onTradeMarketClicked() }
+                }
+                7 -> {
+                    Text("КРАФТ", color = Color.White, fontSize = 18.sp)
+                    GameButton("СОЗДАТЬ ЭКИПИРОВКУ", Color(0xFF8E24AA), enabled = state.resources.scrap >= GameConfig.GEAR_CRAFT_COST) { viewModel.onCraftGearClicked() }
+                }
+                8 -> {
+                    Text("ПРЕСТИЖ", color = Color.White, fontSize = 18.sp)
+                    GameButton("СБРОСИТЬ ИГРУ (10 модулей)", Color(0xFFFFD54F), enabled = state.modulesBuilt >= 10) { viewModel.onPrestigeClicked() }
+                }
+                9 -> {
                     Text("ШТАБ: УР. ${state.hqLevel}", color = Color.White, fontSize = 18.sp)
-                    GameButton("УЛУЧШИТЬ ШТАБ (${GameConfig.HQ_UPGRADE_COST.toInt()})", Color(0xFF1976D2), enabled = state.resources.scrap >= GameConfig.HQ_UPGRADE_COST) { viewModel.onUpgradeHQClicked() }
+                    GameButton("УЛУЧШИТЬ ШТАБ", Color(0xFF1976D2), enabled = state.resources.scrap >= GameConfig.HQ_UPGRADE_COST) { viewModel.onUpgradeHQClicked() }
                 }
             }
         }
 
         Surface(color = Color(0xFF1A1D29), modifier = Modifier.fillMaxWidth()) {
             Text(state.logMessage, color = Color(0xFF00E5FF), fontSize = 12.sp, modifier = Modifier.padding(12.dp), textAlign = TextAlign.Center)
+        }
+    }
+
+    LaunchedEffect(state.clickFloatingText) {
+        if (state.clickFloatingText != null) {
+            delay(800)
+            viewModel.clearFloatingText()
         }
     }
 }
