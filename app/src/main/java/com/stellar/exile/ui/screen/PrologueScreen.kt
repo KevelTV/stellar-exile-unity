@@ -2,14 +2,13 @@ package com.stellar.exile.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,45 +21,70 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0F111A))) {
-        // HUD
         Surface(color = Color(0xFF1A1D29), shadowElevation = 8.dp) {
             Row(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("БР: ${state.battleRating}", color = Color.Magenta, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("БР: ${state.battleRating}", color = Color.Magenta, fontSize = 16.sp)
                 Text("🪙 ${state.resources.gold}", color = Color(0xFFFFB300), fontSize = 12.sp)
-                Text("🏳️ ${GameConfig.FACTIONS[state.currentFaction]}", color = Color.Cyan, fontSize = 10.sp)
+                Text("💎 ${state.resources.crystals}", color = Color.Cyan, fontSize = 12.sp)
             }
         }
 
-        ScrollableTabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = Color.Cyan, edgePadding = 0.dp) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }) { Text("БОСС", fontSize = 10.sp) }
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }) { Text("ФРАКЦИИ", fontSize = 10.sp) }
+        TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = Color.Cyan) {
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }) { Text("БОЙ", fontSize = 12.sp) }
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }) { Text("АРМИЯ", fontSize = 12.sp) }
+            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }) { Text("ГЕРОИ", fontSize = 12.sp) }
         }
 
-        Column(modifier = Modifier.weight(1f).padding(16.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier = Modifier.weight(1f).padding(16.dp)) {
             when (selectedTab) {
                 0 -> {
-                    // Мировое событие
-                    if (state.worldEventActive) {
-                        Text("МИРОВОЕ СОБЫТИЕ: ${state.worldEventName}", color = Color.Red, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        LinearProgressIndicator(progress = { state.worldEventHp.toFloat() / state.worldEventMaxHp }, modifier = Modifier.fillMaxWidth().height(20.dp), color = Color.Red)
-                        Button(onClick = { viewModel.onAttackWorldEventClicked() }, modifier = Modifier.fillMaxWidth().padding(8.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) {
-                            Text("АТАКОВАТЬ СОБЫТИЕ")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Text(state.currentEnemy.name, color = Color.Red, fontSize = 18.sp)
+                        Text("Враг: ${state.currentEnemy.type}", color = Color.Yellow, fontSize = 12.sp)
+                        LinearProgressIndicator(progress = { state.currentEnemy.hp.toFloat() / (500f + state.battleRating * 50) }, modifier = Modifier.fillMaxWidth().height(20.dp), color = Color.Red)
+                        
+                        Text("Совет: ${when(state.currentEnemy.type) {
+                            GameConfig.TROOP_EXO -> "Используйте Дронов!"
+                            GameConfig.TROOP_STRIKER -> "Используйте Экзо-скелетов!"
+                            else -> "Используйте Штурмовиков!"
+                        }}", color = Color.Green, fontSize = 12.sp)
+                        
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { viewModel.onAttackEnemyClicked() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("АТАКОВАТЬ")
                         }
-                    }
-                    
-                    Text(state.currentBoss.name, color = Color.Red, fontSize = 18.sp)
-                    LinearProgressIndicator(progress = { state.currentBoss.hp.toFloat() / state.currentBoss.maxHp }, modifier = Modifier.fillMaxWidth().height(20.dp), color = Color.Red)
-                    Button(onClick = { viewModel.onAttackBossClicked() }, modifier = Modifier.fillMaxWidth().padding(8.dp)) {
-                        Text("АТАКОВАТЬ БОССА")
                     }
                 }
                 1 -> {
-                    Text("ВЫБОР ФРАКЦИИ", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Репутация: ${state.resources.factionRep}", color = Color.Green)
-                    Spacer(Modifier.height(16.dp))
-                    GameConfig.FACTIONS.forEachIndexed { index, faction ->
-                        Button(onClick = { viewModel.onSwitchFactionClicked(index) }, modifier = Modifier.fillMaxWidth().padding(4.dp), colors = ButtonDefaults.buttonColors(containerColor = if (state.currentFaction == index) Color(0xFF43A047) else Color.DarkGray)) {
-                            Text(faction)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Text("Экзо-скелеты: ${state.army.exoskeletons}", color = Color.White)
+                        Text("Штурмовики: ${state.army.strikers}", color = Color.White)
+                        Text("Дроны-снайперы: ${state.army.drones}", color = Color.White)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { viewModel.onRecruitTroopsClicked(1) }, modifier = Modifier.fillMaxWidth().padding(4.dp)) { Text("НАНЯТЬ ЭКЗО-СКЕЛЕТОВ (50 Золота)") }
+                        Button(onClick = { viewModel.onRecruitTroopsClicked(2) }, modifier = Modifier.fillMaxWidth().padding(4.dp)) { Text("НАНЯТЬ ШТУРМОВИКОВ (50 Золота)") }
+                        Button(onClick = { viewModel.onRecruitTroopsClicked(3) }, modifier = Modifier.fillMaxWidth().padding(4.dp)) { Text("НАНЯТЬ ДРОНОВ (50 Золота)") }
+                    }
+                }
+                2 -> {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { viewModel.onSummonHeroClicked() }, modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                            Text("ПРИЗВАТЬ ГЕРОЯ (100 Кристаллов)")
+                        }
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            items(state.heroes) { hero ->
+                                Card(modifier = Modifier.fillMaxWidth().padding(4.dp), colors = CardDefaults.cardColors(containerColor = if (hero.id == state.activeHeroId) Color(0xFF1A3366) else Color(0xFF1A1D29))) {
+                                    Row(modifier = Modifier.padding(8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column {
+                                            Text("${hero.name} (Поколение ${hero.generation})", color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text("Навык: ${hero.skill}", color = Color.Cyan, fontSize = 10.sp)
+                                        }
+                                        Button(onClick = { viewModel.onSetActiveHeroClicked(hero.id) }, enabled = hero.id != state.activeHeroId) {
+                                            Text("В ОТРЯД", fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

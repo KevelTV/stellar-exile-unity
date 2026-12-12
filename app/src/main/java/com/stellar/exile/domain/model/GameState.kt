@@ -1,32 +1,35 @@
 package com.stellar.exile.domain.model
 import com.stellar.exile.core.GameConfig
 
-data class Resources(
-    val fuel: Float = 5f, val scrap: Float = 50f, val gold: Int = 0,
-    val crystals: Int = 0, val artifacts: Int = 0, val factionRep: Int = 0
+data class Resources(val fuel: Float = 5f, val scrap: Float = 50f, val gold: Int = 0, val crystals: Int = 0)
+
+data class Hero(
+    val id: Int, 
+    val name: String, 
+    val generation: Int, 
+    val level: Int = 1, 
+    val skill: String = GameConfig.SKILLS.random(),
+    val isUnlocked: Boolean = false
 )
 
-data class Boss(val name: String, val hp: Int, val maxHp: Int, val rewardGold: Int)
-data class GearItem(val slot: Int, val level: Int = 1, val rarity: Int = 1)
+data class Army(
+    val exoskeletons: Int = 10, 
+    val strikers: Int = 5, 
+    val drones: Int = 5 
+)
+
+data class Enemy(val name: String, val hp: Int, val reward: Int, val type: String)
 
 data class GameState(
     val energy: Float = 100f, val resources: Resources = Resources(), 
-    val modulesBuilt: Int = 0, val armyCount: Int = 0,
-    val currentBoss: Boss = Boss("Разрушитель", 1000, 1000, 500),
-    val dungeonFloor: Int = 1,
+    val battleRating: Int = 10, // Это наша "Мощь"
     
-    val playerLevel: Int = 1, val playerXp: Int = 0,
-    val talentEconomy: Int = 0, val talentCombat: Int = 0, val talentScience: Int = 0,
-    val battleRating: Int = 10,
-    val gear: List<GearItem> = (0..5).map { GearItem(it) },
+    val army: Army = Army(),
+    val currentEnemy: Enemy = Enemy("Пиратский фрегат", 500, 100, GameConfig.TROOP_EXO),
     
-    // Живой мир (Версия 25.0)
-    val currentFaction: Int = 0, // 0-2
-    val worldEventActive: Boolean = false,
-    val worldEventName: String = "",
-    val worldEventHp: Int = 5000,
-    val worldEventMaxHp: Int = 5000,
+    val heroes: List<Hero> = emptyList(),
+    val activeHeroId: Int = -1,
     
-    val logMessage: String = "Мир ожил. Следите за событиями.",
+    val logMessage: String = "Система расчета Мощи активна. Прокачивайте всё для роста БР.",
     val soundEnabled: Boolean = true, val vibrationEnabled: Boolean = true
 )
