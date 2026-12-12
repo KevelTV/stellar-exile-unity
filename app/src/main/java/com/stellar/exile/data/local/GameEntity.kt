@@ -5,9 +5,10 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "game_save")
 data class GameEntity(
     @PrimaryKey val id: Int = 1,
-    val fuel: Float, val scrap: Float, val gold: Int, val crystals: Int,
+    val fuel: Float, val scrap: Float, val gold: Int, val crystals: Int, val heroShards: Int,
     val battleRating: Int,
+    val reactorLevel: Int, val labLevel: Int, val barracksLevel: Int,
     val exoskeletons: Int, val strikers: Int, val drones: Int,
     val activeHeroId: Int,
-    val heroesJson: String // Список героев в JSON
+    val heroesJson: String
 )
