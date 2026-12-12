@@ -13,29 +13,27 @@ class GameRepository(private val dao: GameDao) {
         val heroType = object : TypeToken<List<Hero>>() {}.type
         val heroes: List<Hero> = try { gson.fromJson(e.heroesJson, heroType) ?: emptyList() } catch (ex: Exception) { emptyList() }
         
-        val bioType = object : TypeToken<List<Boolean>>() {}.type
-        val bioUpgrades: List<Boolean> = try { gson.fromJson(e.bioUpgradesJson, bioType) ?: List(3){false} } catch (ex: Exception) { List(3){false} }
-        
-        val zoneType = object : TypeToken<List<Boolean>>() {}.type
-        val zones: List<Boolean> = try { gson.fromJson(e.capturedZonesJson, zoneType) ?: List(3){false} } catch (ex: Exception) { List(3){false} }
+        val gearType = object : TypeToken<CommanderGear>() {}.type
+        val gear: CommanderGear = try { gson.fromJson(e.commanderGearJson, gearType) ?: CommanderGear() } catch (ex: Exception) { CommanderGear() }
 
         return GameState(
-            resources = Resources(e.fuel, e.scrap, e.gold, e.crystals, e.heroShards),
+            resources = Resources(e.fuel, e.scrap, e.gold, e.crystals, e.heroShards, e.darkMatter, e.singularityCores, e.blueprints, e.heroExp),
             battleRating = e.battleRating, reactorLevel = e.reactorLevel,
             army = Army(e.exoskeletons, e.strikers, e.drones),
-            activeHeroId = e.activeHeroId, heroes = heroes,
-            bioUpgrades = bioUpgrades, capturedZones = zones
+            activeHeroId = e.activeHeroId, heroes = heroes, commanderGear = gear
         )
     }
 
     suspend fun saveGame(s: GameState) = dao.saveGameState(
         GameEntity(
             id = 1,
-            fuel = s.resources.fuel, scrap = s.resources.scrap, gold = s.resources.gold, crystals = s.resources.crystals, heroShards = s.resources.heroShards,
+            fuel = s.resources.fuel, scrap = s.resources.scrap, gold = s.resources.gold, 
+            crystals = s.resources.crystals, heroShards = s.resources.heroShards,
+            darkMatter = s.resources.darkMatter, singularityCores = s.resources.singularityCores,
+            blueprints = s.resources.blueprints, heroExp = s.resources.heroExp,
             battleRating = s.battleRating, reactorLevel = s.reactorLevel,
             exoskeletons = s.army.exoskeletons, strikers = s.army.strikers, drones = s.army.drones,
-            activeHeroId = s.activeHeroId, heroesJson = gson.toJson(s.heroes),
-            bioUpgradesJson = gson.toJson(s.bioUpgrades), capturedZonesJson = gson.toJson(s.capturedZones)
+            activeHeroId = s.activeHeroId, heroesJson = gson.toJson(s.heroes), commanderGearJson = gson.toJson(s.commanderGear)
         )
     )
 }

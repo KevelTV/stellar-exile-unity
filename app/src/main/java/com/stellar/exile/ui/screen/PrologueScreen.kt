@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.stellar.exile.core.GameConfig
 import com.stellar.exile.domain.model.GameState
 import com.stellar.exile.ui.viewmodel.GameViewModel
 
@@ -31,55 +30,34 @@ fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> 
         }
 
         ScrollableTabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = Color.Cyan, edgePadding = 0.dp) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }) { Text("БАЗА", fontSize = 9.sp) }
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }) { Text("БИО", fontSize = 9.sp) }
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }) { Text("ПРОМЗОНА", fontSize = 9.sp) }
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }) { Text("БАЗА", fontSize = 10.sp) }
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }) { Text("ГЕРОИ", fontSize = 10.sp) }
         }
 
         Column(modifier = Modifier.weight(1f).padding(8.dp).verticalScroll(rememberScrollState())) {
             when (selectedTab) {
-                0 -> { // БАЗА
+                0 -> {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                         Text("РЕАКТОР: УР. ${state.reactorLevel}", color = Color.Cyan, fontSize = 18.sp)
-                        Button(onClick = { viewModel.onAttackEnemyClicked() }, modifier = Modifier.fillMaxWidth().padding(8.dp)) { Text("АТАКОВАТЬ") }
+                        Button(onClick = { viewModel.onUpgradeReactorClicked() }, modifier = Modifier.fillMaxWidth().padding(4.dp)) { Text("УЛУЧШИТЬ РЕАКТОР") }
+                        Text(state.currentEnemy.name, color = Color.Red, fontSize = 16.sp)
+                        Button(onClick = { viewModel.onAttackEnemyClicked() }, modifier = Modifier.fillMaxWidth().padding(4.dp)) { Text("АТАКОВАТЬ") }
                     }
                 }
-                1 -> { // БИОЛАБОРАТОРИЯ
+                1 -> {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Text("БИОЛАБОРАТОРИЯ", color = Color.Green, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(16.dp))
-                        
-                        GameConfig.BIO_UPGRADES.forEachIndexed { index, name ->
-                            Card(modifier = Modifier.fillMaxWidth().padding(4.dp), colors = CardDefaults.cardColors(containerColor = if (state.bioUpgrades[index]) Color(0xFF1A3366) else Color(0xFF1A1D29))) {
-                                Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(name, color = if (state.bioUpgrades[index]) Color.Cyan else Color.White, fontSize = 12.sp)
-                                    if (!state.bioUpgrades[index]) {
-                                        Button(onClick = { viewModel.onUpgradeBioClicked(index) }, enabled = state.resources.gold >= GameConfig.BIO_UPGRADE_COST) {
-                                            Text("${GameConfig.BIO_UPGRADE_COST}🪙", fontSize = 10.sp)
+                        Text("ГЕРОИ", color = Color.White, fontSize = 18.sp)
+                        state.heroes.forEach { hero ->
+                            Card(modifier = Modifier.fillMaxWidth().padding(4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1D29))) {
+                                Column(modifier = Modifier.padding(8.dp)) {
+                                    Text("${hero.name} (Ур. ${hero.level})", color = Color.White)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { viewModel.onResetHeroClicked(hero.id) }, enabled = hero.level > 1) {
+                                            Text("СБРОС", fontSize = 10.sp)
                                         }
-                                    } else {
-                                        Text("АКТИВНО", color = Color.Green, fontSize = 10.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                2 -> { // ПРОМЗОНА
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Text("ПРОМЗОНА", color = Color.Yellow, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(16.dp))
-                        
-                        GameConfig.INDUSTRIAL_ZONES.forEachIndexed { index, name ->
-                            Card(modifier = Modifier.fillMaxWidth().padding(4.dp), colors = CardDefaults.cardColors(containerColor = if (state.capturedZones[index]) Color(0xFF1A3366) else Color(0xFF1A1D29))) {
-                                Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(name, color = if (state.capturedZones[index]) Color.Cyan else Color.White, fontSize = 14.sp)
-                                    if (!state.capturedZones[index]) {
-                                        Button(onClick = { viewModel.onCaptureZoneClicked(index) }, enabled = state.resources.gold >= GameConfig.ZONE_CAPTURE_COST) {
-                                            Text("ЗАХВАТИТЬ (${GameConfig.ZONE_CAPTURE_COST})", fontSize = 10.sp)
+                                        Button(onClick = { viewModel.onAssignToTrainingSlotClicked(hero.id) }, enabled = !hero.isInTrainingSlot) {
+                                            Text("В СЛОТ", fontSize = 10.sp)
                                         }
-                                    } else {
-                                        Text("+ДОХОД", color = Color.Green, fontSize = 10.sp)
                                     }
                                 }
                             }

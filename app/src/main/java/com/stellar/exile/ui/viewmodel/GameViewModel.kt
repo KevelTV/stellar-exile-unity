@@ -13,32 +13,39 @@ class GameViewModel(private val repo: GameRepository) : ViewModel() {
     private val adapter = LocalGameAdapter()
     val gameState: StateFlow<GameState> = adapter.state
 
-    fun loadGame() { viewModelScope.launch { repo.loadGame()?.let { adapter.updateState(it) }; startSimulation() } }
+    fun loadGame() { 
+        viewModelScope.launch { 
+            val loaded = repo.loadGame()
+            if (loaded == null) {
+                // Стартовые герои, если игры нет
+                adapter.updateState(GameState(
+                    heroes = listOf(
+                        com.stellar.exile.domain.model.Hero(1, "Капитан Вэнс", 1, 1, isUnlocked = true),
+                        com.stellar.exile.domain.model.Hero(2, "Снайпер Векс", 2, 2, isUnlocked = true),
+                        com.stellar.exile.domain.model.Hero(3, "Танк Брол", 2, 2, isUnlocked = true),
+                        com.stellar.exile.domain.model.Hero(4, "Хакер Ноль", 3, 3, isUnlocked = true),
+                        com.stellar.exile.domain.model.Hero(5, "Кибер-самурай Акира", 3, 3, isUnlocked = true)
+                    )
+                ))
+            } else {
+                adapter.updateState(loaded)
+            }
+            startSimulation() 
+        } 
+    }
     fun saveGame() { viewModelScope.launch { repo.saveGame(adapter.state.value) } }
     
     fun onAttackEnemyClicked() { adapter.processCommand(AttackEnemyCommand()); saveGame() }
-    fun onUpgradeBioClicked(index: Int) { adapter.processCommand(UpgradeBioCommand(index)); saveGame() }
-    fun onCaptureZoneClicked(index: Int) { adapter.processCommand(CaptureZoneCommand(index)); saveGame() }
+    fun onUpgradeReactorClicked() { adapter.processCommand(UpgradeReactorCommand()); saveGame() }
+    fun onResetHeroClicked(heroId: Int) { adapter.processCommand(ResetHeroCommand(heroId)); saveGame() }
+    fun onAssignToTrainingSlotClicked(heroId: Int) { adapter.processCommand(AssignToTrainingSlotCommand(heroId)); saveGame() }
 
     private fun startSimulation() {
         viewModelScope.launch { 
             while (true) {
                 delay(1000)
                 val c = adapter.state.value
-                
-                // Пассивный доход от Промзоны
-                var zoneScrap = 0f
-                if (c.capturedZones[0]) zoneScrap += 20f // Завод
-                if (c.capturedZones[1]) zoneScrap += 10f // Реактор (в будущем топливо)
-                if (c.capturedZones[2]) zoneScrap += 30f // Склад
-                
-                // Бонус от Биолаборатории (индекс 2 - Добыча)
-                val bioScrapBonus = if (c.bioUpgrades[2]) 1.5f else 1.0f
-                val baseScrap = 5f
-                
-                adapter.updateState(c.copy(
-                    resources = c.resources.copy(scrap = c.resources.scrap + ((baseScrap + zoneScrap) * bioScrapBonus))
-                ))
+                adapter.updateState(c.copy(resources = c.resources.copy(scrap = c.resources.scrap + 10f)))
             } 
         }
     }
