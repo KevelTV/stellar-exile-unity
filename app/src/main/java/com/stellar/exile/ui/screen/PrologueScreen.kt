@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stellar.exile.domain.model.GameState
@@ -18,51 +19,154 @@ import com.stellar.exile.ui.viewmodel.GameViewModel
 fun PrologueScreen(viewModel: GameViewModel, state: GameState, onRestart: () -> Unit) {
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0F111A))) {
-        Surface(color = Color(0xFF1A1D29), shadowElevation = 8.dp) {
-            Row(modifier = Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("БР: ${state.battleRating}", color = Color.Magenta, fontSize = 12.sp)
-                Text("🪙 ${state.resources.gold}", color = Color(0xFFFFB300), fontSize = 10.sp)
-                Text("⚙ ${state.resources.scrap.toInt()}", color = Color.LightGray, fontSize = 10.sp)
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0C10))) {
+        
+        // === ЗОНА 1: ВЕРХНИЙ HUD (Ресурсы и Профиль) ===
+        Surface(color = Color(0xFF141824), shadowElevation = 4.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Профиль (слева)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(32.dp).background(Color(0xFF2A3A5A), shape = MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+                        Text("👤", fontSize = 16.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text("КОМАНДОР", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("УР. ${state.reactorLevel}", color = Color(0xFF00E5FF), fontSize = 9.sp)
+                    }
+                }
+                
+                // Ресурсы (справа, компактно)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("🪙 ${state.resources.gold}", color = Color(0xFFFFB300), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("⚙ ${state.resources.scrap.toInt()}", color = Color(0xFFB0BEC5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("💎 ${state.resources.crystals}", color = Color(0xFF00E5FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
-        ScrollableTabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent, contentColor = Color.Cyan, edgePadding = 0.dp) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }) { Text("БАЗА", fontSize = 10.sp) }
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }) { Text("ГЕРОИ", fontSize = 10.sp) }
-        }
+        // === ЗОНА 2: ЛЕВАЯ ПАНЕЛЬ БЫСТРОГО ДОСТУПА (Как в Whiteout) ===
+        Row(modifier = Modifier.weight(1f)) {
+            // Левая колонка быстрых действий
+            Column(
+                modifier = Modifier.width(48.dp).fillMaxHeight().background(Color(0xFF141824).copy(alpha = 0.5f)).padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                QuickActionButton("🏗️") { /* Заглушка: Улучшение */ }
+                QuickActionButton("🔬") { /* Заглушка: Исследования */ }
+                QuickActionButton("🎁") { /* Заглушка: Награды */ }
+                QuickActionButton("📜") { /* Заглушка: Квесты */ }
+            }
 
-        Column(modifier = Modifier.weight(1f).padding(8.dp).verticalScroll(rememberScrollState())) {
-            when (selectedTab) {
-                0 -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Text("РЕАКТОР: УР. ${state.reactorLevel}", color = Color.Cyan, fontSize = 18.sp)
-                        Button(onClick = { viewModel.onUpgradeReactorClicked() }, modifier = Modifier.fillMaxWidth().padding(4.dp)) { Text("УЛУЧШИТЬ РЕАКТОР") }
-                        Text(state.currentEnemy.name, color = Color.Red, fontSize = 16.sp)
-                        Button(onClick = { viewModel.onAttackEnemyClicked() }, modifier = Modifier.fillMaxWidth().padding(4.dp)) { Text("АТАКОВАТЬ") }
+            // === ЗОНА 3: ЦЕНТР (Город / Вкладка) ===
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                // Контент вкладки
+                Box(modifier = Modifier.weight(1f).padding(8.dp)) {
+                    when (selectedTab) {
+                        0 -> CityTab(state, viewModel)
+                        1 -> HeroesTab(state, viewModel)
+                        2 -> ArmyTab(state, viewModel)
                     }
                 }
-                1 -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Text("ГЕРОИ", color = Color.White, fontSize = 18.sp)
-                        state.heroes.forEach { hero ->
-                            Card(modifier = Modifier.fillMaxWidth().padding(4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1D29))) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    Text("${hero.name} (Ур. ${hero.level})", color = Color.White)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { viewModel.onResetHeroClicked(hero.id) }, enabled = hero.level > 1) { Text("СБРОС", fontSize = 10.sp) }
-                                        Button(onClick = { viewModel.onAssignToTrainingSlotClicked(hero.id) }, enabled = !hero.isInTrainingSlot) { Text("В СЛОТ", fontSize = 10.sp) }
-                                    }
-                                }
-                            }
+            }
+        }
+
+        // === ЗОНА 4: НИЖНЯЯ НАВИГАЦИЯ ===
+        Surface(color = Color(0xFF141824), shadowElevation = 8.dp) {
+            Row(modifier = Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                NavButton("🏙️", "ГОРОД", selectedTab == 0) { selectedTab = 0 }
+                NavButton("🦸", "ГЕРОИ", selectedTab == 1) { selectedTab = 1 }
+                NavButton("⚔️", "АРМИЯ", selectedTab == 2) { selectedTab = 2 }
+            }
+        }
+
+        // Лог (самая нижняя полоска)
+        Surface(color = Color(0xFF0A0C10), modifier = Modifier.fillMaxWidth()) {
+            Text(state.logMessage, color = Color(0xFF00E5FF), fontSize = 9.sp, modifier = Modifier.padding(6.dp), maxLines = 1)
+        }
+    }
+}
+
+// --- Компоненты ---
+
+@Composable
+fun QuickActionButton(icon: String, onClick: () -> Unit) {
+    Box(modifier = Modifier.size(36.dp).background(Color(0xFF1E2433), shape = MaterialTheme.shapes.small).padding(4.dp), contentAlignment = Alignment.Center) {
+        Text(icon, fontSize = 16.sp)
+    }
+}
+
+@Composable
+fun NavButton(icon: String, label: String, isSelected: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
+        Text(icon, fontSize = 18.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.Gray)
+        Text(label, fontSize = 8.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.Gray)
+    }
+}
+
+// --- Вкладки ---
+
+@Composable
+fun CityTab(state: GameState, viewModel: GameViewModel) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("РЕАКТОР СИНГУЛЯРНОСТИ", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("УРОВЕНЬ ${state.reactorLevel}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(8.dp))
+        
+        // Заглушка города (в будущем заменим на CityView)
+        Box(modifier = Modifier.fillMaxWidth().height(140.dp).background(Color(0xFF1E2433), shape = MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+            Text("🏙️ ВИЗУАЛИЗАЦИЯ ГОРОДА", color = Color.Gray, fontSize = 12.sp)
+        }
+        
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { viewModel.onUpgradeReactorClicked() }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = MaterialTheme.shapes.small) {
+            Text("УЛУЧШИТЬ РЕАКТОР (${state.resources.scrap.toInt()} ⚙)")
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { viewModel.onAttackEnemyClicked() }, modifier = Modifier.fillMaxWidth().height(44.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB71C1C)), shape = MaterialTheme.shapes.small) {
+            Text("АТАКОВАТЬ (${state.currentEnemy.name})")
+        }
+    }
+}
+
+@Composable
+fun HeroesTab(state: GameState, viewModel: GameViewModel) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("ГЕРОИ", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        state.heroes.forEach { hero ->
+            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2433))) {
+                Row(modifier = Modifier.padding(8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text(hero.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Ур. ${hero.level}", color = Color(0xFF00E5FF), fontSize = 10.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(onClick = { viewModel.onResetHeroClicked(hero.id) }, enabled = hero.level > 1, modifier = Modifier.height(28.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text("СБРОС", fontSize = 8.sp)
+                        }
+                        Button(onClick = { viewModel.onAssignToTrainingSlotClicked(hero.id) }, enabled = !hero.isInTrainingSlot, modifier = Modifier.height(28.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text("В СЛОТ", fontSize = 8.sp)
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        Surface(color = Color(0xFF1A1D29), modifier = Modifier.fillMaxWidth()) {
-            Text(state.logMessage, color = Color(0xFF00E5FF), fontSize = 10.sp, modifier = Modifier.padding(8.dp))
-        }
+@Composable
+fun ArmyTab(state: GameState, viewModel: GameViewModel) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
+        Text("АРМИЯ", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Text("Экзо-скелеты: ${state.army.exoskeletons}", color = Color(0xFFB0BEC5), fontSize = 12.sp)
+        Text("Штурмовики: ${state.army.strikers}", color = Color(0xFFB0BEC5), fontSize = 12.sp)
+        Text("Дроны: ${state.army.drones}", color = Color(0xFFB0BEC5), fontSize = 12.sp)
     }
 }
