@@ -23,8 +23,9 @@ class GameViewModel(private val repo: GameRepository) : ViewModel() {
     
     fun onAttackEnemyClicked() { adapter.processCommand(AttackEnemyCommand()); saveGame() }
     fun onUpgradeReactorClicked() { adapter.processCommand(UpgradeReactorCommand()); saveGame() }
-    fun onResetHeroClicked(heroId: Int) { adapter.processCommand(ResetHeroCommand(heroId)); saveGame() }
-    fun onAssignToTrainingSlotClicked(heroId: Int) { adapter.processCommand(AssignToTrainingSlotCommand(heroId)); saveGame() }
+    fun onSendGiftClicked() { adapter.processCommand(SendGiftCommand()); saveGame() }
+    fun onRequestLikeClicked() { adapter.processCommand(RequestLikeCommand()); saveGame() }
+    fun onNextDayClicked() { adapter.processCommand(NextDayCommand()); saveGame() }
 
     private fun startSimulation() {
         viewModelScope.launch { 

@@ -5,6 +5,7 @@ import kotlin.random.Random
 
 interface GameCommand { fun execute(state: GameState): GameState }
 
+// АТАКА (с пересчетом БР)
 fun calculatePower(state: GameState): Int {
     val heroPower = state.heroes.filter { it.isUnlocked }.sumOf { (it.level * 50) + (it.rarity * 100) }
     val armyPower = (state.army.exoskeletons + state.army.strikers + state.army.drones) * 10
@@ -15,15 +16,13 @@ fun calculatePower(state: GameState): Int {
 class AttackEnemyCommand : GameCommand {
     override fun execute(state: GameState): GameState {
         if (state.resources.fuel < 1f) return state.copy(logMessage = "Нет топлива!")
-        val activeHero = state.heroes.find { it.id == state.activeHeroId }
-        val heroBonus = activeHero?.getGearAttackBonus() ?: 0
-        val damage = Random.nextInt(100, 300) + state.reactorLevel * 50 + heroBonus
+        val damage = Random.nextInt(100, 300) + state.reactorLevel * 50
         val newHp = (state.currentEnemy.hp - damage).coerceAtLeast(0)
         if (newHp <= 0) {
             val newState = state.copy(
                 resources = state.resources.copy(fuel = state.resources.fuel - 1f, gold = state.resources.gold + state.currentEnemy.reward, scrap = state.resources.scrap + 50f),
                 currentEnemy = Enemy("Враг ${Random.nextInt(100)}", 500 + state.reactorLevel * 100, 100 + state.reactorLevel * 10, "Экзо"),
-                logMessage = "Победа! +50 Лома."
+                logMessage = "Победа!"
             )
             return newState.copy(battleRating = calculatePower(newState))
         }
@@ -31,6 +30,7 @@ class AttackEnemyCommand : GameCommand {
     }
 }
 
+// УЛУЧШЕНИЕ РЕАКТОРА
 class UpgradeReactorCommand : GameCommand {
     override fun execute(state: GameState): GameState {
         val cost = GameConfig.REACTOR_UPGRADE_COST_BASE * state.reactorLevel
@@ -40,25 +40,40 @@ class UpgradeReactorCommand : GameCommand {
     }
 }
 
-class ResetHeroCommand(private val heroId: Int) : GameCommand {
+// ПОДАРОК (Тратит золото, дает популярность)
+class SendGiftCommand : GameCommand {
     override fun execute(state: GameState): GameState {
-        val hero = state.heroes.find { it.id == heroId } ?: return state
-        if (hero.level <= 1) return state.copy(logMessage = "Герой уже 1 уровня!")
-        val refundExp = (hero.level - 1) * 100
-        val updatedHeroes = state.heroes.map { if (it.id == heroId) it.copy(level = 1) else it }
-        return state.copy(heroes = updatedHeroes, resources = state.resources.copy(heroExp = state.resources.heroExp + refundExp), logMessage = "Сброс: возвращено $refundExp опыта.")
+        if (state.resources.gold < GameConfig.GIFT_COST) return state.copy(logMessage = "Нужно ${GameConfig.GIFT_COST} Золота!")
+        val popGain = Random.nextInt(1, 5)
+        return state.copy(
+            resources = state.resources.copy(gold = state.resources.gold - GameConfig.GIFT_COST),
+            giftsSent = state.giftsSent + 1,
+            popularity = state.popularity + popGain,
+            logMessage = "Подарок отправлен! +$popGain Популярности."
+        )
     }
 }
 
-class AssignToTrainingSlotCommand(private val heroId: Int) : GameCommand {
+// ЛАЙК (Симуляция ботов)
+class RequestLikeCommand : GameCommand {
     override fun execute(state: GameState): GameState {
-        if (state.reactorLevel < GameConfig.TRAINING_CAMP_UNLOCK_LEVEL) return state.copy(logMessage = "Нужен Реактор ур. ${GameConfig.TRAINING_CAMP_UNLOCK_LEVEL}!")
-        val hero = state.heroes.find { it.id == heroId } ?: return state
-        if (hero.isInTrainingSlot) return state.copy(logMessage = "Уже в слоте!")
-        val instructors = state.heroes.filter { it.isUnlocked && !it.isInTrainingSlot }.sortedByDescending { it.level }.take(5)
-        if (instructors.size < 5) return state.copy(logMessage = "Нужно 5 героев-инструкторов!")
-        val lowestLvl = instructors.last().level
-        val updatedHeroes = state.heroes.map { if (it.id == heroId) it.copy(level = lowestLvl, isInTrainingSlot = true) else it }
-        return state.copy(heroes = updatedHeroes, logMessage = "Буст! ${hero.name} -> ур. $lowestLvl.")
+        val likes = Random.nextInt(1, 3)
+        val crystalsGained = if (state.popularity + likes >= 10) 20 else 0
+        return state.copy(
+            popularity = if (crystalsGained > 0) (state.popularity + likes) - 10 else state.popularity + likes,
+            resources = state.resources.copy(crystals = state.resources.crystals + crystalsGained),
+            logMessage = "Получено $likes лайков! ${if (crystalsGained > 0) "+20 Кристаллов за 10 лайков!" else ""}"
+        )
+    }
+}
+
+// КАЛЕНДАРЬ (Смена дня)
+class NextDayCommand : GameCommand {
+    override fun execute(state: GameState): GameState {
+        val nextDay = (state.lastLoginDay + 1) % 7
+        return state.copy(
+            lastLoginDay = nextDay,
+            logMessage = "Новый день: ${GameConfig.CALENDAR_EVENTS[nextDay]}"
+        )
     }
 }

@@ -34,6 +34,11 @@ data class GameState(
     val activeHeroId: Int = -1,
     val commanderGear: CommanderGear = CommanderGear(),
     
-    val logMessage: String = "Игра готова.",
+    // Социальные системы
+    val popularity: Int = 0,
+    val giftsSent: Int = 0,
+    val lastLoginDay: Int = 0, // Для календаря (0-6)
+    
+    val logMessage: String = "Социальные системы активны.",
     val soundEnabled: Boolean = true, val vibrationEnabled: Boolean = true
 )
