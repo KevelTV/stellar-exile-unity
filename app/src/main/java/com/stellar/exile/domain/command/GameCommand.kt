@@ -5,7 +5,6 @@ import kotlin.random.Random
 
 interface GameCommand { fun execute(state: GameState): GameState }
 
-// Функция пересчета БР
 fun calculatePower(state: GameState): Int {
     val heroPower = state.heroes.filter { it.isUnlocked }.sumOf { (it.level * 50) + (it.rarity * 100) }
     val armyPower = (state.army.exoskeletons + state.army.strikers + state.army.drones) * 10
@@ -16,38 +15,27 @@ fun calculatePower(state: GameState): Int {
 class AttackEnemyCommand : GameCommand {
     override fun execute(state: GameState): GameState {
         if (state.resources.fuel < 1f) return state.copy(logMessage = "Нет топлива!")
-        val damage = Random.nextInt(100, 300) + state.reactorLevel * 50
+        val activeHero = state.heroes.find { it.id == state.activeHeroId }
+        val heroBonus = activeHero?.getGearAttackBonus() ?: 0
+        val damage = Random.nextInt(100, 300) + state.reactorLevel * 50 + heroBonus
         val newHp = (state.currentEnemy.hp - damage).coerceAtLeast(0)
-        
         if (newHp <= 0) {
-            // Награда за победу
             val newState = state.copy(
-                resources = state.resources.copy(
-                    fuel = state.resources.fuel - 1f, 
-                    gold = state.resources.gold + state.currentEnemy.reward,
-                    scrap = state.resources.scrap + 50f // Бонус лома за победу
-                ),
+                resources = state.resources.copy(fuel = state.resources.fuel - 1f, gold = state.resources.gold + state.currentEnemy.reward, scrap = state.resources.scrap + 50f),
                 currentEnemy = Enemy("Враг ${Random.nextInt(100)}", 500 + state.reactorLevel * 100, 100 + state.reactorLevel * 10, "Экзо"),
-                logMessage = "Победа! +50 Лома, +${state.currentEnemy.reward} Золота."
+                logMessage = "Победа! +50 Лома."
             )
-            // Пересчитываем БР
             return newState.copy(battleRating = calculatePower(newState))
         }
-        return state.copy(resources = state.resources.copy(fuel = state.resources.fuel - 1f), currentEnemy = state.currentEnemy.copy(hp = newHp), logMessage = "Урон: $damage. HP: $newHp")
+        return state.copy(resources = state.resources.copy(fuel = state.resources.fuel - 1f), currentEnemy = state.currentEnemy.copy(hp = newHp), logMessage = "Урон: $damage")
     }
 }
 
 class UpgradeReactorCommand : GameCommand {
     override fun execute(state: GameState): GameState {
         val cost = GameConfig.REACTOR_UPGRADE_COST_BASE * state.reactorLevel
-        if (state.resources.scrap < cost) return state.copy(logMessage = "Нужно $cost Лома! (У вас ${state.resources.scrap.toInt()})")
-        
-        val newState = state.copy(
-            reactorLevel = state.reactorLevel + 1, 
-            resources = state.resources.copy(scrap = state.resources.scrap - cost), 
-            logMessage = "Реактор улучшен до ур. ${state.reactorLevel + 1}!"
-        )
-        // Пересчитываем БР
+        if (state.resources.scrap < cost) return state.copy(logMessage = "Нужно $cost Лома!")
+        val newState = state.copy(reactorLevel = state.reactorLevel + 1, resources = state.resources.copy(scrap = state.resources.scrap - cost), logMessage = "Реактор улучшен!")
         return newState.copy(battleRating = calculatePower(newState))
     }
 }

@@ -15,21 +15,7 @@ class GameViewModel(private val repo: GameRepository) : ViewModel() {
 
     fun loadGame() { 
         viewModelScope.launch { 
-            val loaded = repo.loadGame()
-            if (loaded == null) {
-                // Стартовые герои, если игры нет
-                adapter.updateState(GameState(
-                    heroes = listOf(
-                        com.stellar.exile.domain.model.Hero(1, "Капитан Вэнс", 1, 1, isUnlocked = true),
-                        com.stellar.exile.domain.model.Hero(2, "Снайпер Векс", 2, 2, isUnlocked = true),
-                        com.stellar.exile.domain.model.Hero(3, "Танк Брол", 2, 2, isUnlocked = true),
-                        com.stellar.exile.domain.model.Hero(4, "Хакер Ноль", 3, 3, isUnlocked = true),
-                        com.stellar.exile.domain.model.Hero(5, "Кибер-самурай Акира", 3, 3, isUnlocked = true)
-                    )
-                ))
-            } else {
-                adapter.updateState(loaded)
-            }
+            adapter.updateState(repo.loadGame() ?: GameState())
             startSimulation() 
         } 
     }
