@@ -22,6 +22,7 @@ public class GameBootstrap : MonoBehaviour
     Hud hud;
     SurvivalView view;
     BreathVignette breath;
+    SanityFx sanityFx;
     EnvLights lights;
     Atmosphere atmosphere;
     float incomeTimer, saveTimer, vignetteTimer;
@@ -79,6 +80,7 @@ public class GameBootstrap : MonoBehaviour
         var baseTab = hud.transform.Find("БАЗА");
         view = SurvivalView.Create(baseTab != null ? baseTab : hud.transform);
         breath = BreathVignette.Create((RectTransform)hud.transform);
+        sanityFx = SanityFx.Create((RectTransform)hud.transform);
 
         // Тап по реактору чисто косметический
         reactor.Tapped += _ =>
@@ -265,6 +267,7 @@ public class GameBootstrap : MonoBehaviour
         var v = survival.Current;
         view.Set(state, v);
         breath.Apply(v);
+        sanityFx.Apply(v);
         lights.Apply(v);
         atmosphere.Apply(v);
         backdrop.Apply(v);
