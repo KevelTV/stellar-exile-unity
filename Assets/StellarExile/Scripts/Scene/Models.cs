@@ -36,7 +36,10 @@ public static class Models
         if (cache.TryGetValue(c, out var cached)) return cached;
 
         if (litShader == null)
-            litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            litShader =
+                Shader.Find("Universal Render Pipeline/Lit") ??
+                Shader.Find("Standard") ??
+                Shader.Find("Unlit/Color");
         var m = new Material(litShader);
         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
         if (m.HasProperty("_Color")) m.SetColor("_Color", c);
