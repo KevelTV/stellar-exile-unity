@@ -25,13 +25,13 @@ public static class Offline
             {
                 int step = (int)System.Math.Min(StepSeconds, now - t);
                 t += step;
-                Climate.ClockUnix = t;
+                DayCycle.ClockUnix = t;
                 GameRules.Tick(s, step);
             }
         }
         finally
         {
-            Climate.ClockUnix = 0;   // дальше снова идём по настоящему времени
+            DayCycle.ClockUnix = 0;   // дальше снова идём по настоящему времени
         }
 
         s.lastSeenUnix = now;

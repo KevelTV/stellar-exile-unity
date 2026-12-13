@@ -61,7 +61,7 @@ public static class GameRules
         if (!WheelReady(s)) return null;
         s.wheelDay = Today;
         int l = s.reactorLevel;
-        switch (Random.Range(0, 4))
+        switch (UnityEngine.Random.Range(0, 4))
         {
             case 0:
                 s.gold += 20 + 5 * l;
@@ -555,7 +555,7 @@ public static class GameRules
         if (s.gold < RecruitGold) return null;
         s.gold -= RecruitGold;
 
-        int pick = Random.Range(0, PoolNames.Length);
+        int pick = UnityEngine.Random.Range(0, PoolNames.Length);
         string name = PoolNames[pick];
         var hero = FindHero(s, name);
         string result;
@@ -621,7 +621,7 @@ public static class GameRules
         s.stamina -= HuntStamina;
 
         float chance = WinChance(s, level);
-        bool win = chance >= 1f || Random.value < chance;
+        bool win = chance >= 1f || UnityEngine.Random.value < chance;
         int pct = LossPercent(s, win);
 
         var lostBy = new int[TroopTypes];
@@ -657,7 +657,7 @@ public static class GameRules
 
             if (s.heroes.Count > 0)
             {
-                var h = s.heroes[Random.Range(0, s.heroes.Count)];
+                var h = s.heroes[UnityEngine.Random.Range(0, s.heroes.Count)];
                 h.shards += ShardDrop;
                 shardHero = h.name;
             }

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Жители: растут до лимита жилья, приносят золото и гибнут на сильном морозе
+// Жители: растут до лимита жилья, работают и задыхаются без воздуха
 public static class Residents
 {
     public const int BaseHousing = 20;
@@ -9,7 +9,7 @@ public static class Residents
 
     const float GrowthBasePerHour = 6f;
     const float GrowthPerResidentPerHour = 0.1f;
-    const float ColdDeathPerHour = 0.03f;  // доля жителей в час ниже FrostLine
+    const float SuffocationDeathPerHour = 0.08f;  // доля жителей в час при нулевом воздухе
 
     public static int Cap(GameState s) => BaseHousing + HousingPerLevel * GameRules.Level(s, GameRules.Housing);
 
@@ -18,11 +18,12 @@ public static class Residents
         float hours = seconds / 3600f;
         int cap = Cap(s);
 
-        if (s.temperature < Climate.FrostLine)
+        if (s.oxygen <= 0f)
         {
-            // Мороз: рост остановлен, часть жителей гибнет
+            // Воздуха нет: рост встал, часть жителей задыхается.
+            // coldAcc здесь накапливает дробные потери, название осталось от старой версии
             s.growthAcc = 0f;
-            s.coldAcc += s.residents * ColdDeathPerHour * hours;
+            s.coldAcc += s.residents * SuffocationDeathPerHour * hours;
             int dead = Mathf.Min(s.residents, Mathf.FloorToInt(s.coldAcc));
             s.coldAcc -= dead;
             s.residents -= dead;
@@ -30,7 +31,7 @@ public static class Residents
         else
         {
             s.coldAcc = 0f;
-            if (s.residents < cap)
+            if (s.residents < cap && s.oxygen >= SurvivalState.O2Warning)
             {
                 s.growthAcc += (GrowthBasePerHour + GrowthPerResidentPerHour * s.residents) * hours;
                 int born = Mathf.Min(cap - s.residents, Mathf.FloorToInt(s.growthAcc));
@@ -43,17 +44,16 @@ public static class Residents
             }
         }
 
-        // Золото: жители работают, холод снижает выход
+        // Золото: жители работают, нехватка воздуха и энергии снижает выход
         if (s.residents > 0)
         {
-            s.goldAcc += s.residents * GoldPerResidentPerHour * Climate.ProductionMult(s.temperature) * hours;
+            s.goldAcc += s.residents * GoldPerResidentPerHour * Life.ProductionMult(s) * hours;
             int gold = Mathf.FloorToInt(s.goldAcc);
             s.gold += gold;
             s.goldAcc -= gold;
         }
     }
 
-    // Чинит значения старых сохранений. Вызывается после изменения размера buildings
     public static void Normalize(GameState s)
     {
         s.residents = Mathf.Clamp(s.residents, 0, Cap(s));
