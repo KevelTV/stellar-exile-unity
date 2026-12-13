@@ -50,6 +50,16 @@ public class GameState
     public int monsterLevel = 1;  // самая сильная открытая тварь
     public long lastSeenUnix;
     public long wheelDay = -1;    // день последнего спина колеса
+
+    // Климат и жители
+    public int furnaceLevel;      // уровень печи, 0 = печи нет (само здание появится в блоке 2)
+    public float temperature;     // температура колонии, °C
+    public float heatCover;       // доля тепла от печи за последний тик, 0..1
+    public int housingLevel;      // жилой блок, 0 = только базовое жильё корабля
+    public int residents;         // сколько жителей сейчас
+    public float growthAcc;       // дробный накопитель роста
+    public float goldAcc;         // дробный накопитель золота от жителей
+    public float coldAcc;         // дробный накопитель смертей от мороза
 }
 
 public static class SaveSystem
