@@ -18,6 +18,7 @@ public class GameBootstrap : MonoBehaviour
     ColonyCity city;
     SpaceParallax backdrop;
     BurstFx fx;
+    BuildFx buildFx;
     CameraShake shake;
     Hud hud;
     SurvivalView view;
@@ -60,6 +61,7 @@ public class GameBootstrap : MonoBehaviour
 
         fx = New<BurstFx>("Fx");
         fx.Build(cam);
+        buildFx.Build();
 
         // Свет и воздух: лампы у точек колонии и пар из вентиляции
         lights = EnvLights.Create(Spots);
@@ -97,7 +99,11 @@ public class GameBootstrap : MonoBehaviour
     void Update()
     {
         int built = GameRules.TryCompleteBuild(state);
-        if (built >= 0) Celebrate(GameRules.Names[built] + ": УР. " + GameRules.Level(state, built));
+        if (built >= 0)
+        {
+            buildFx.PlayAt(reactor.transform.position);
+            Celebrate(GameRules.Names[built] + ": УР. " + GameRules.Level(state, built));
+        }
 
         int trained = GameRules.TryCompleteTrain(state);
         if (trained > 0) Celebrate("ОБУЧЕНО СОЛДАТ: " + trained);
