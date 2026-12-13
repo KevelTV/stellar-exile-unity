@@ -61,6 +61,7 @@ public class GameBootstrap : MonoBehaviour
 
         fx = New<BurstFx>("Fx");
         fx.Build(cam);
+        buildFx = New<BuildFx>("BuildFx");
         buildFx.Build();
 
         // Свет и воздух: лампы у точек колонии и пар из вентиляции
