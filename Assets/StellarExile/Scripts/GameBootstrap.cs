@@ -1,0 +1,350 @@
+using UnityEngine;
+
+public class GameBootstrap : MonoBehaviour
+{
+    const float AutoSaveInterval = 10f;
+
+    // Точки колонии: реактор, жилой блок и склад. Здесь горят лампы и идёт пар
+    static readonly Vector3[] Spots =
+    {
+        new Vector3(0f, 2.5f, 0f),
+        new Vector3(-3.5f, 0f, -1f),
+        new Vector3(3f, 0f, 1f),
+    };
+
+    GameState state;
+    readonly SurvivalState survival = new SurvivalState();
+    ReactorCore reactor;
+    ColonyCity city;
+    SpaceParallax backdrop;
+    BurstFx fx;
+    BuildFx buildFx;
+    CameraShake shake;
+    Hud hud;
+    SurvivalView view;
+    BreathVignette breath;
+    SanityFx sanityFx;
+    EnvLights lights;
+    Atmosphere atmosphere;
+    float incomeTimer, saveTimer, vignetteTimer;
+
+    void Awake()
+    {
+        Application.targetFrameRate = 60;
+        Screen.orientation = ScreenOrientation.Portrait;
+        state = SaveSystem.Load();
+        GameRules.Normalize(state);
+
+        // Изометрическая камера, высокий ракурс и солнце настраивает SceneRig
+        var cam = Camera.main != null
+            ? Camera.main
+            : new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = Mathf.Max(3.6f / cam.aspect, 4.5f);
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Fx.Hex(0x05070D);
+        SceneRig.Setup(cam);
+        if (cam.GetComponent<PhysicsRaycaster>() == null) cam.gameObject.AddComponent<PhysicsRaycaster>();
+        shake = cam.gameObject.AddComponent<CameraShake>();
+
+        backdrop = New<SpaceParallax>("Parallax");
+        backdrop.Build(cam);
+
+        city = New<ColonyCity>("City");
+        city.Build(cam);
+
+        Models.Spawn("habitat", Spots[1], 1f);
+
+        reactor = New<ReactorCore>("Reactor");
+        reactor.transform.position = Spots[0];
+        reactor.Build(cam);
+
+        fx = New<BurstFx>("Fx");
+        fx.Build(cam);
+        buildFx = New<BuildFx>("BuildFx");
+        buildFx.Build();
+
+        // Свет и воздух: лампы у точек колонии и пар из вентиляции
+        lights = EnvLights.Create(Spots);
+        atmosphere = Atmosphere.Create(cam, Spots);
+
+        hud = Hud.Create();
+        hud.HuntLevel = state.monsterLevel;
+        hud.UpgradeClicked += i => Apply(GameRules.StartBuild(state, i));
+        hud.ResearchClicked += i => Apply(GameRules.StartResearch(state, i));
+        hud.TrainClicked += t => Apply(GameRules.StartTrain(state, t, GameRules.MaxTrain(state, t)));
+        hud.SpeedUpClicked += q => Apply(GameRules.SpeedUp(state, q));
+        hud.HeroActionClicked += OnHeroAction;
+        hud.RecruitClicked += OnRecruit;
+        hud.HuntClicked += OnHunt;
+        hud.ExpeditionClicked += OnExpedition;
+        hud.WheelClicked += OnWheel;
+
+        // Панель выживания во вкладке «База» и дыхание экрана при нехватке воздуха
+        var baseTab = hud.transform.Find("БАЗА");
+        view = SurvivalView.Create(baseTab != null ? baseTab : hud.transform);
+        breath = BreathVignette.Create((RectTransform)hud.transform);
+        sanityFx = SanityFx.Create((RectTransform)hud.transform);
+
+        // Тап по реактору чисто косметический
+        reactor.Tapped += _ =>
+        {
+            fx.Burst(reactor.transform.position, 8);
+            Haptics.Tick();
+        };
+
+        CatchUp();
+    }
+
+    static T New<T>(string name) where T : Component => new GameObject(name).AddComponent<T>();
+
+    void Update()
+    {
+        int built = GameRules.TryCompleteBuild(state);
+        if (built >= 0)
+        {
+            buildFx.PlayAt(reactor.transform.position);
+            Celebrate(GameRules.Names[built] + ": УР. " + GameRules.Level(state, built));
+        }
+
+        int trained = GameRules.TryCompleteTrain(state);
+        if (trained > 0) Celebrate("ОБУЧЕНО СОЛДАТ: " + trained);
+
+        int tech = GameRules.TryCompleteResearch(state);
+        if (tech >= 0) Celebrate(GameRules.TechNames[tech] + ": УР. " + state.research[tech]);
+        AdvanceStory();
+
+        incomeTimer += Time.deltaTime;
+        if (incomeTimer >= 1f)
+        {
+            incomeTimer -= 1f;
+            int before = state.residents;
+            GameRules.Tick(state, 1f);
+            int lost = before - state.residents;
+            if (lost > 0) WarnLoss(lost);
+            Refresh();
+        }
+
+        saveTimer += Time.unscaledDeltaTime;
+        if (saveTimer >= AutoSaveInterval)
+        {
+            saveTimer = 0f;
+            SaveSystem.Save(state);
+        }
+
+        if (vignetteTimer > 0f)
+        {
+            vignetteTimer -= Time.deltaTime;
+            if (vignetteTimer <= 0f) hud.Vignette.Active = false;
+        }
+    }
+
+    // Доход, потери и восстановление за время, пока игры не было
+    void CatchUp()
+    {
+        int before = state.residents;
+        float gained = Offline.Catch(state);
+        int lost = before - state.residents;
+        Refresh();
+        if (lost > 0) hud.FloatText("ЗА ВРЕМЯ ОТСУТСТВИЯ БЕЗ ВОЗДУХА ПОГИБЛО " + lost, Fx.Red);
+        else if (gained >= 100f) hud.FloatText("ОФЛАЙН: +" + GameRules.Fmt(gained) + " ЛОМА", Fx.Amber);
+    }
+
+    void WarnLoss(int lost)
+    {
+        hud.FloatText("НЕТ ВОЗДУХА: ПОГИБЛО " + lost, Fx.Red);
+        hud.Vignette.Active = true;
+        vignetteTimer = 1.5f;
+    }
+
+    void Apply(bool ok)
+    {
+        if (!ok) return;
+        Haptics.Tick();
+        SaveAndRefresh();
+    }
+
+    void Celebrate(string text)
+    {
+        Vector3 pos = reactor.transform.position;
+        reactor.Punch();
+        fx.Shockwave(pos, Fx.Cyan);
+        fx.Burst(pos, 30);
+        shake.Shake();
+        Haptics.Tick(40);
+        hud.FloatText(text, Fx.Amber);
+        SaveAndRefresh();
+    }
+
+    // Действия из окна героя: уровень, звезда, навык, снаряжение
+    void OnHeroAction(int hero, int action)
+    {
+        if (hero < 0 || hero >= state.heroes.Count) return;
+        string msg;
+        bool ok;
+        if (action == Hud.ActLevel)
+        {
+            ok = GameRules.LevelUpHero(state, hero);
+            msg = "УРОВЕНЬ ГЕРОЯ +1";
+        }
+        else if (action == Hud.ActStar)
+        {
+            ok = GameRules.StarUp(state, hero);
+            msg = "ЗВЕЗДА +1: " + state.heroes[hero].name;
+        }
+        else if (action >= Hud.ActGear)
+        {
+            int slot = action - Hud.ActGear;
+            ok = GameRules.GearUp(state, hero, slot);
+            msg = "СНАРЯЖЕНИЕ: " + GameRules.GearNames[slot] + " +1";
+        }
+        else
+        {
+            int k = action - Hud.ActSkill;
+            ok = GameRules.SkillUp(state, hero, k);
+            msg = "НАВЫК: " + GameRules.SkillNames[k] + " +1";
+        }
+
+        if (!ok) return;
+        Haptics.Tick();
+        hud.FloatText(msg, Fx.Amber);
+        SaveAndRefresh();
+    }
+
+    void OnRecruit()
+    {
+        string msg = GameRules.Recruit(state);
+        if (msg == null) return;
+        Haptics.Tick(40);
+        hud.FloatText(msg, Fx.Amber);
+        SaveAndRefresh();
+    }
+
+    void OnWheel()
+    {
+        string prize = GameRules.Spin(state);
+        if (prize == null) return;
+        Haptics.Tick(40);
+        fx.Burst(reactor.transform.position, 25);
+        hud.FloatText("КОЛЕСО: " + prize, Fx.Amber);
+        SaveAndRefresh();
+    }
+
+    void OnExpedition()
+    {
+        if (state.expeditionClaimed || GameRules.Level(state, GameRules.Beacon) < 2) return;
+
+        state.expeditionClaimed = true;
+        state.scrap += 800;
+        state.fuel += 250;
+        state.heroXp += 200;
+        state.gold += 100;
+
+        fx.Burst(reactor.transform.position, 30);
+        Haptics.Tick(40);
+        hud.FloatText("ЭКСПЕДИЦИЯ: +800 ЛОМА, +250 ТОПЛИВА, +100 ЗОЛОТА", Fx.Amber);
+        SaveAndRefresh();
+    }
+
+    void OnHunt(int level)
+    {
+        if (state.stamina < GameRules.HuntStamina) return;
+        int unlocked = state.monsterLevel;
+        bool win = GameRules.Hunt(state, level, out int dead, out int hurt, out string shardHero);
+        string losses = (dead > 0 ? " · ПОГИБЛО: " + dead : "") +
+                        (hurt > 0 ? " · РАНЕНО: " + hurt : "") +
+                        (shardHero != null ? " · ОСКОЛОК: " + shardHero : "");
+
+        fx.Shockwave(reactor.transform.position, Fx.Red);
+        if (win)
+        {
+            fx.Burst(reactor.transform.position, 20);
+            shake.Shake(0.2f, 0.35f);
+            Haptics.Tick(25);
+            hud.FloatText("ПОБЕДА!" + losses, Fx.Amber);
+            if (state.monsterLevel > unlocked) hud.HuntLevel = state.monsterLevel;
+        }
+        else
+        {
+            shake.Shake(0.35f, 0.5f);
+            Haptics.Tick(80);
+            hud.FloatText("ПОРАЖЕНИЕ" + losses, Fx.Red);
+            hud.Vignette.Active = true;
+            vignetteTimer = 1.5f;
+        }
+        SaveAndRefresh();
+    }
+
+    void AdvanceStory()
+    {
+        int previous = state.storyStep;
+        while (state.storyStep < 5)
+        {
+            bool complete = state.storyStep == 0
+                ? GameRules.Level(state, GameRules.Furnace) >= 1
+                : state.storyStep == 1
+                    ? state.reactorLevel >= 2
+                    : state.storyStep == 2
+                        ? GameRules.Level(state, GameRules.Housing) >= 1
+                        : state.storyStep == 3
+                            ? GameRules.Level(state, GameRules.Beacon) >= 1
+                            : GameRules.Level(state, GameRules.Beacon) >= 2;
+            if (!complete) break;
+            state.storyStep++;
+        }
+        if (state.storyStep == previous) return;
+
+        if (previous < 3 && state.storyStep >= 3)
+        {
+            state.gold += 100;
+            state.scrap += 300;
+            hud.FloatText("ГЛАВА I ЗАВЕРШЕНА: +100 ЗОЛОТА, +300 ЛОМА", Fx.Amber);
+        }
+        if (previous < 4 && state.storyStep >= 4)
+        {
+            state.gold += 150;
+            state.scrap += 500;
+            hud.FloatText("ГЛАВА II ЗАВЕРШЕНА: +150 ЗОЛОТА, +500 ЛОМА", Fx.Amber);
+        }
+        if (previous < 5 && state.storyStep >= 5)
+        {
+            state.gold += 250;
+            state.scrap += 800;
+            hud.FloatText("ГЛАВА III ЗАВЕРШЕНА: +250 ЗОЛОТА, +800 ЛОМА", Fx.Amber);
+        }
+        SaveAndRefresh();
+    }
+
+    void SaveAndRefresh()
+    {
+        SaveSystem.Save(state);
+        Refresh();
+    }
+
+    // Все эффекты читают одну систему состояний
+    void Refresh()
+    {
+        reactor.Level = state.reactorLevel;
+        city.Level = state.reactorLevel;
+        hud.SetState(state);
+
+        survival.Refresh(state);
+        var v = survival.Current;
+        view.Set(state, v);
+        breath.Apply(v);
+        sanityFx.Apply(v);
+        lights.Apply(v);
+        atmosphere.Apply(v);
+        backdrop.Apply(v);
+        DayCycle.ApplySun(SceneRig.Sun);
+    }
+
+    void OnApplicationPause(bool paused)
+    {
+        if (hud == null) return;
+        if (paused) SaveSystem.Save(state);
+        else CatchUp();
+    }
+
+    void OnApplicationQuit() => SaveSystem.Save(state);
+}
