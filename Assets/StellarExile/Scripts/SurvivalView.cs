@@ -4,7 +4,8 @@ using UnityEngine.UI;
 // Панель выживания во вкладке «База»: воздух, энергия, рассудок, жители и одна подсказка
 public class SurvivalView : MonoBehaviour
 {
-    Text[] lines;   // 0 — воздух, 1 — энергия, 2 — рассудок, 3 — жители, 4 — подсказка
+    Text[] lines;
+    VitalBars vitalBars;   // 0 — воздух, 1 — энергия, 2 — рассудок, 3 — жители, 4 — подсказка
 
     public static SurvivalView Create(Transform parent)
     {
@@ -12,6 +13,7 @@ public class SurvivalView : MonoBehaviour
         var rt = Fx.UI("Survival", parent);
         Fx.Stretch(rt);
         var view = rt.gameObject.AddComponent<SurvivalView>();
+        view.vitalBars = VitalBars.Create(rt);
         float[] ys = { -370f, -425f, -480f, -535f, -590f };
         int[] sizes = { 36, 28, 28, 24, 24 };
         view.lines = new Text[ys.Length];
@@ -41,6 +43,7 @@ public class SurvivalView : MonoBehaviour
 
     public void Set(GameState s, Vitals v)
     {
+        vitalBars.Apply(v);
         lines[0].text = "Воздух " + Pct(v.Oxygen) + "  ·  " + LevelName(v.OxygenLevel);
         lines[0].color = TintOf(v.OxygenLevel);
 
