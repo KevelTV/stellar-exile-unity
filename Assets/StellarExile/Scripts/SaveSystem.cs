@@ -19,6 +19,8 @@ public class HeroData
 public class GameState
 {
     public int reactorLevel = 1;
+    public int storyStep; // Сюжет: 0..5
+    public bool expeditionClaimed;
     public int gold;
     public float scrap;
     public float fuel;

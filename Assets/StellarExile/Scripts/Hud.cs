@@ -11,7 +11,7 @@ public class Hud : MonoBehaviour
 
     public event Action<int> UpgradeClicked, ResearchClicked, TrainClicked, SpeedUpClicked, HuntClicked;
     public event Action<int, int> HeroActionClicked;
-    public event Action RecruitClicked, WheelClicked;
+    public event Action RecruitClicked, WheelClicked, ExpeditionClicked;
     public DangerVignette Vignette { get; private set; }
     public int HuntLevel { get; set; } = 1;
 
@@ -43,8 +43,8 @@ public class Hud : MonoBehaviour
     RectTransform root, heroList, heroPanel;
     Font font;
     Text govText, brText, resText, goldText, levelText, statusText, eventText, armyInfo, huntTitle, huntInfo;
-    Text heroHeader, hpTitle, hpInfo;
-    StellarButton baseButton, wheelButton, recruitButton, huntButton, prevButton, nextButton;
+    Text heroHeader, hpTitle, hpInfo, missionText;
+    StellarButton baseButton, wheelButton, recruitButton, huntButton, prevButton, nextButton, expeditionButton;
     GameState state;
     ResourceFly resourceFly;
     bool hasResourceSnapshot;
@@ -112,6 +112,8 @@ public class Hud : MonoBehaviour
         Put(colony.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 30f), new Vector2(900f, 50f));
         levelText = MakeText(t, "", 72, Color.white);
         Put(levelText.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 90f), new Vector2(900f, 90f));
+        missionText = MakeText(t, "", 25, Fx.Amber);
+        Put(missionText.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 185f), new Vector2(980f, 90f));
 
         statusText = MakeText(t, "", 28, Grey);
         Put(statusText.rectTransform, BottomMid, BottomMid, new Vector2(0f, NavH + 180f), new Vector2(1000f, 50f));
@@ -280,6 +282,11 @@ public class Hud : MonoBehaviour
         huntButton.Tint = Fx.Red;
         Put((RectTransform)huntButton.transform, TopMid, TopMid, new Vector2(0f, -780f), new Vector2(760f, 120f));
         huntButton.Clicked += () => HuntClicked?.Invoke(HuntLevel);
+
+        expeditionButton = StellarButton.Create(t, font, "");
+        expeditionButton.Tint = Fx.Cyan;
+        Put((RectTransform)expeditionButton.transform, TopMid, TopMid, new Vector2(0f, -920f), new Vector2(760f, 100f));
+        expeditionButton.Clicked += () => ExpeditionClicked?.Invoke();
     }
 
     void BuildNavBar()
@@ -349,6 +356,15 @@ public class Hud : MonoBehaviour
 
         // База
         levelText.text = "УР. " + s.reactorLevel;
+        missionText.text = s.storyStep switch
+        {
+            0 => "ГЛАВА I · ПАДЕНИЕ\nПострой печь — колония замерзает",
+            1 => "ГЛАВА I · ПАДЕНИЕ\nПодними реактор до ур. 2",
+            2 => "ГЛАВА I · ПАДЕНИЕ\nПострой жилой блок для выживших",
+            3 => "ГЛАВА II · СИГНАЛ\nПострой сигнальный маяк",
+            4 => "ГЛАВА III · ПОМЕХИ\nУлучши маяк до ур. 2",
+            _ => "ГЛАВА III · ДАЛЬНИЙ СЕКТОР\nСигнал принят. Новые координаты получены",
+        };
         if (building)
         {
             int cost = GameRules.SpeedUpCost(s, GameRules.QBuild);
@@ -469,7 +485,9 @@ public class Hud : MonoBehaviour
             SetBtn(r.button, "ОТКРЫТЬ", true);
         }
         recruitButton.Label.text = "ПРИЗЫВ ГЕРОЯ: " + GameRules.RecruitGold + " ЗОЛ.";
-        recruitButton.Interactable = s.gold >= GameRules.RecruitGold;
+        recruitButton.Interactable =
+            s.gold >= GameRules.RecruitGold &&
+            s.heroes.Count < GameRules.MaxHeroes;
 
         // Охота
         HuntLevel = Mathf.Clamp(HuntLevel, 1, s.monsterLevel);
@@ -489,6 +507,10 @@ public class Hud : MonoBehaviour
         nextButton.Interactable = HuntLevel < s.monsterLevel;
         huntButton.Label.text = hasStamina ? "ОХОТИТЬСЯ" : "НЕТ ВЫНОСЛИВОСТИ";
         huntButton.Interactable = hasStamina;
+        bool expeditionOpen = GameRules.Level(s, GameRules.Beacon) >= 2;
+        expeditionButton.Label.text = !expeditionOpen ? "ЭКСПЕДИЦИЯ: НУЖЕН МАЯК УР. 2"
+            : s.expeditionClaimed ? "ЭКСПЕДИЦИЯ ЗАВЕРШЕНА" : "ОТПРАВИТЬСЯ В ДАЛЬНИЙ СЕКТОР";
+        expeditionButton.Interactable = expeditionOpen && !s.expeditionClaimed;
 
         // Окно героя, если открыто
         if (openHero >= 0)

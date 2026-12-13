@@ -77,6 +77,7 @@ public class GameBootstrap : MonoBehaviour
         hud.HeroActionClicked += OnHeroAction;
         hud.RecruitClicked += OnRecruit;
         hud.HuntClicked += OnHunt;
+        hud.ExpeditionClicked += OnExpedition;
         hud.WheelClicked += OnWheel;
 
         // Панель выживания во вкладке «База» и дыхание экрана при нехватке воздуха
@@ -111,6 +112,7 @@ public class GameBootstrap : MonoBehaviour
 
         int tech = GameRules.TryCompleteResearch(state);
         if (tech >= 0) Celebrate(GameRules.TechNames[tech] + ": УР. " + state.research[tech]);
+        AdvanceStory();
 
         incomeTimer += Time.deltaTime;
         if (incomeTimer >= 1f)
@@ -228,6 +230,22 @@ public class GameBootstrap : MonoBehaviour
         SaveAndRefresh();
     }
 
+    void OnExpedition()
+    {
+        if (state.expeditionClaimed || GameRules.Level(state, GameRules.Beacon) < 2) return;
+
+        state.expeditionClaimed = true;
+        state.scrap += 800;
+        state.fuel += 250;
+        state.heroXp += 200;
+        state.gold += 100;
+
+        fx.Burst(reactor.transform.position, 30);
+        Haptics.Tick(40);
+        hud.FloatText("ЭКСПЕДИЦИЯ: +800 ЛОМА, +250 ТОПЛИВА, +100 ЗОЛОТА", Fx.Amber);
+        SaveAndRefresh();
+    }
+
     void OnHunt(int level)
     {
         if (state.stamina < GameRules.HuntStamina) return;
@@ -253,6 +271,46 @@ public class GameBootstrap : MonoBehaviour
             hud.FloatText("ПОРАЖЕНИЕ" + losses, Fx.Red);
             hud.Vignette.Active = true;
             vignetteTimer = 1.5f;
+        }
+        SaveAndRefresh();
+    }
+
+    void AdvanceStory()
+    {
+        int previous = state.storyStep;
+        while (state.storyStep < 5)
+        {
+            bool complete = state.storyStep == 0
+                ? GameRules.Level(state, GameRules.Furnace) >= 1
+                : state.storyStep == 1
+                    ? state.reactorLevel >= 2
+                    : state.storyStep == 2
+                        ? GameRules.Level(state, GameRules.Housing) >= 1
+                        : state.storyStep == 3
+                            ? GameRules.Level(state, GameRules.Beacon) >= 1
+                            : GameRules.Level(state, GameRules.Beacon) >= 2;
+            if (!complete) break;
+            state.storyStep++;
+        }
+        if (state.storyStep == previous) return;
+
+        if (previous < 3 && state.storyStep >= 3)
+        {
+            state.gold += 100;
+            state.scrap += 300;
+            hud.FloatText("ГЛАВА I ЗАВЕРШЕНА: +100 ЗОЛОТА, +300 ЛОМА", Fx.Amber);
+        }
+        if (previous < 4 && state.storyStep >= 4)
+        {
+            state.gold += 150;
+            state.scrap += 500;
+            hud.FloatText("ГЛАВА II ЗАВЕРШЕНА: +150 ЗОЛОТА, +500 ЛОМА", Fx.Amber);
+        }
+        if (previous < 5 && state.storyStep >= 5)
+        {
+            state.gold += 250;
+            state.scrap += 800;
+            hud.FloatText("ГЛАВА III ЗАВЕРШЕНА: +250 ЗОЛОТА, +800 ЛОМА", Fx.Amber);
         }
         SaveAndRefresh();
     }
