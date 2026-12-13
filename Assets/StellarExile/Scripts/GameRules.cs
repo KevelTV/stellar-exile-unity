@@ -258,7 +258,7 @@ public static class GameRules
     public static void Tick(GameState s, float seconds)
     {
         // Сначала печь жжёт топливо и двигает температуру, потом считается производство
-        Climate.Tick(s, seconds);
+        Life.Tick(s, seconds);
         float mult = Climate.ProductionMult(s.temperature);
 
         s.scrap += ScrapPerSec(s) * seconds * mult;

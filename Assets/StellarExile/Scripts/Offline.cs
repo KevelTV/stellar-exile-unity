@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Догоняет мир за время отсутствия. Идёт шагами по минуте, чтобы погода шла по реальному времени суток
+// Догоняет мир за время отсутствия шагами по минуте. На каждом шаге время суток своё
 public static class Offline
 {
     const long MaxSeconds = 8 * 3600;
@@ -31,7 +31,7 @@ public static class Offline
         }
         finally
         {
-            DayCycle.ClockUnix = 0;   // дальше снова идём по настоящему времени
+            DayCycle.ClockUnix = 0;   // дальше снова реальное время
         }
 
         s.lastSeenUnix = now;

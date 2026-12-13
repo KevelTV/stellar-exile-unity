@@ -4,6 +4,14 @@ public class GameBootstrap : MonoBehaviour
 {
     const float AutoSaveInterval = 10f;
 
+    // Точки колонии: реактор, жилой блок и склад. Здесь горят лампы и идёт пар
+    static readonly Vector3[] Spots =
+    {
+        new Vector3(0f, 2.5f, 0f),
+        new Vector3(-3.5f, 0f, -1f),
+        new Vector3(3f, 0f, 1f),
+    };
+
     GameState state;
     readonly SurvivalState survival = new SurvivalState();
     ReactorCore reactor;
@@ -12,8 +20,10 @@ public class GameBootstrap : MonoBehaviour
     BurstFx fx;
     CameraShake shake;
     Hud hud;
-    ClimateView climate;
-    FrostOverlay frost;
+    SurvivalView view;
+    BreathVignette breath;
+    EnvLights lights;
+    Atmosphere atmosphere;
     float incomeTimer, saveTimer, vignetteTimer;
 
     void Awake()
@@ -23,7 +33,7 @@ public class GameBootstrap : MonoBehaviour
         state = SaveSystem.Load();
         GameRules.Normalize(state);
 
-        // Изометрическая камера: ширина сцены подгоняется под экран
+        // Изометрическая камера, высокий ракурс и солнце настраивает SceneRig
         var cam = Camera.main != null
             ? Camera.main
             : new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
@@ -31,24 +41,28 @@ public class GameBootstrap : MonoBehaviour
         cam.orthographicSize = Mathf.Max(3.6f / cam.aspect, 4.5f);
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = Fx.Hex(0x05070D);
-        cam.transform.rotation = Quaternion.Euler(30f, 45f, 0f);
-        cam.transform.position = new Vector3(0f, 1.6f, 0f) - cam.transform.forward * 30f;
+        SceneRig.Setup(cam);
         if (cam.GetComponent<PhysicsRaycaster>() == null) cam.gameObject.AddComponent<PhysicsRaycaster>();
         shake = cam.gameObject.AddComponent<CameraShake>();
 
-        // Космический фон: параллакс, туманность, обломки и планета
         backdrop = New<SpaceParallax>("Parallax");
         backdrop.Build(cam);
 
         city = New<ColonyCity>("City");
         city.Build(cam);
 
+        Models.Spawn("habitat", Spots[1], 1f);
+
         reactor = New<ReactorCore>("Reactor");
-        reactor.transform.position = new Vector3(0f, 2.5f, 0f);
+        reactor.transform.position = Spots[0];
         reactor.Build(cam);
 
         fx = New<BurstFx>("Fx");
         fx.Build(cam);
+
+        // Свет и воздух: лампы у точек колонии и пар из вентиляции
+        lights = EnvLights.Create(Spots);
+        atmosphere = Atmosphere.Create(cam, Spots);
 
         hud = Hud.Create();
         hud.HuntLevel = state.monsterLevel;
@@ -61,10 +75,10 @@ public class GameBootstrap : MonoBehaviour
         hud.HuntClicked += OnHunt;
         hud.WheelClicked += OnWheel;
 
-        // Климат: панель во вкладке «База» и иней по краям экрана (уйдёт в блоке 6)
+        // Панель выживания во вкладке «База» и дыхание экрана при нехватке воздуха
         var baseTab = hud.transform.Find("БАЗА");
-        climate = ClimateView.Create(baseTab != null ? baseTab : hud.transform);
-        frost = FrostOverlay.Create((RectTransform)hud.transform);
+        view = SurvivalView.Create(baseTab != null ? baseTab : hud.transform);
+        breath = BreathVignette.Create((RectTransform)hud.transform);
 
         // Тап по реактору чисто косметический
         reactor.Tapped += _ =>
@@ -96,7 +110,7 @@ public class GameBootstrap : MonoBehaviour
             int before = state.residents;
             GameRules.Tick(state, 1f);
             int lost = before - state.residents;
-            if (lost > 0) WarnCold(lost);
+            if (lost > 0) WarnLoss(lost);
             Refresh();
         }
 
@@ -114,20 +128,20 @@ public class GameBootstrap : MonoBehaviour
         }
     }
 
-    // Доход, лечение и мороз за время, пока игра была закрыта или свёрнута
+    // Доход, потери и восстановление за время, пока игры не было
     void CatchUp()
     {
         int before = state.residents;
         float gained = Offline.Catch(state);
         int lost = before - state.residents;
         Refresh();
-        if (lost > 0) hud.FloatText("ЗА ВРЕМЯ ОТСУТСТВИЯ МОРОЗ УНЁС " + lost, Fx.Red);
+        if (lost > 0) hud.FloatText("ЗА ВРЕМЯ ОТСУТСТВИЯ БЕЗ ВОЗДУХА ПОГИБЛО " + lost, Fx.Red);
         else if (gained >= 100f) hud.FloatText("ОФЛАЙН: +" + GameRules.Fmt(gained) + " ЛОМА", Fx.Amber);
     }
 
-    void WarnCold(int lost)
+    void WarnLoss(int lost)
     {
-        hud.FloatText("МОРОЗ: ПОГИБЛО " + lost, Fx.Red);
+        hud.FloatText("НЕТ ВОЗДУХА: ПОГИБЛО " + lost, Fx.Red);
         hud.Vignette.Active = true;
         vignetteTimer = 1.5f;
     }
@@ -240,17 +254,21 @@ public class GameBootstrap : MonoBehaviour
         Refresh();
     }
 
+    // Все эффекты читают одну систему состояний
     void Refresh()
     {
         reactor.Level = state.reactorLevel;
         city.Level = state.reactorLevel;
         hud.SetState(state);
-        climate.Set(state);
-        frost.Set(state.temperature);
 
-        // Единая система состояний раздаёт значения всем эффектам
         survival.Refresh(state);
-        backdrop.Apply(survival.Current);
+        var v = survival.Current;
+        view.Set(state, v);
+        breath.Apply(v);
+        lights.Apply(v);
+        atmosphere.Apply(v);
+        backdrop.Apply(v);
+        DayCycle.ApplySun(SceneRig.Sun);
     }
 
     void OnApplicationPause(bool paused)
