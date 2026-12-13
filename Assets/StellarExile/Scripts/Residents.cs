@@ -9,7 +9,7 @@ public static class Residents
 
     const float GrowthBasePerHour = 6f;
     const float GrowthPerResidentPerHour = 0.1f;
-    const float ColdDeathPerHour = 0.05f;   // доля жителей в час ниже FrostLine
+    const float ColdDeathPerHour = 0.03f;  // доля жителей в час ниже FrostLine
 
     public static int Cap(GameState s) => BaseHousing + HousingPerLevel * GameRules.Level(s, GameRules.Housing);
 

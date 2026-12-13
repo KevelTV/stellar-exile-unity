@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Синеватая дымка по краям экрана при морозе. Чем холоднее, тем заметнее
+// Синеватая дымка по краям экрана при морозе. Появляется с −8° и максимума достигает к −35°
 public class FrostOverlay : MonoBehaviour
 {
     Image image;
@@ -21,7 +21,7 @@ public class FrostOverlay : MonoBehaviour
 
     public void Set(float temp)
     {
-        float k = Mathf.Clamp01(-temp / 40f);   // 0 при 0°, полная сила при -40°
-        image.color = new Color(0.6f, 0.8f, 1f, k * 0.25f);
+        float k = Mathf.InverseLerp(-8f, -35f, temp);
+        image.color = new Color(0.6f, 0.8f, 1f, k * 0.22f);
     }
 }

@@ -9,13 +9,18 @@ public static class Climate
     public const float FrostLine = -25f;  // ниже: рост остановлен, жители гибнут
     const float DriftPerMin = 0.5f;       // градусов в минуту, с которой температура тянется к цели
     const float FuelPerLevelPerMin = 40f; // топлива в минуту на каждый уровень печи
-    const float HeatBase = 8f;            // тепла от печи: база + за уровень
+    const float HeatBase = 10f;           // тепло печи: база + за уровень
     const float HeatPerLevel = 4f;
+
+    // Момент, на который считается погода. 0 = сейчас. Офлайн-расчёт ставит свою точку
+    public static long ClockUnix;
 
     // Днём теплее (пик около 14:00), ночью холоднее (минимум около 02:00)
     public static float OutsideTemp()
     {
-        var now = System.DateTime.Now;
+        var now = ClockUnix > 0
+            ? System.DateTimeOffset.FromUnixTimeSeconds(ClockUnix).LocalDateTime
+            : System.DateTime.Now;
         float hour = now.Hour + now.Minute / 60f;
         return -30f + 5f * Mathf.Sin((hour - 8f) / 24f * 2f * Mathf.PI);
     }
@@ -62,6 +67,17 @@ public static class Climate
         if (l <= 0) return "Без печи колония замёрзнет";
         return "Тепло +" + Mathf.RoundToInt(FurnaceHeat(l)) + "° · топлива " +
                Mathf.RoundToInt(FuelPerLevelPerMin * l) + "/мин";
+    }
+
+    // Одна подсказка: что важнее всего сделать сейчас. null, если всё в порядке
+    public static string Advice(GameState s)
+    {
+        if (GameRules.Level(s, GameRules.Furnace) <= 0) return "Построй печь, иначе колония замёрзнет";
+        if (s.heatCover < 0.5f) return "Печи не хватает топлива: прокачай топливный завод";
+        if (s.temperature < FrostLine) return "Мороз! Жители гибнут. Нужна печь мощнее";
+        if (s.temperature < ChillLine) return "Прохладно: производство на 30% ниже";
+        if (s.residents >= Residents.Cap(s)) return "Жильё полное: построй жилой блок, иначе рост встанет";
+        return null;
     }
 
     // Чинит значения старых сохранений

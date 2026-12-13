@@ -1,10 +1,10 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Панель климата во вкладке «База»: температура, печь и жители
+// Панель климата во вкладке «База»: температура, жители и подсказка
 public class ClimateView : MonoBehaviour
 {
-    Text tempText, residentsText;
+    Text tempText, residentsText, adviceText;
 
     public static ClimateView Create(Transform parent)
     {
@@ -14,6 +14,7 @@ public class ClimateView : MonoBehaviour
         var view = rt.gameObject.AddComponent<ClimateView>();
         view.tempText = MakeLine(rt, font, 36, -370f);
         view.residentsText = MakeLine(rt, font, 28, -425f);
+        view.adviceText = MakeLine(rt, font, 24, -480f);
         return view;
     }
 
@@ -41,6 +42,10 @@ public class ClimateView : MonoBehaviour
         tempText.text = TempLine(s);
         tempText.color = Tint(s.temperature);
         residentsText.text = ResidentsLine(s);
+
+        string advice = Climate.Advice(s);
+        adviceText.text = advice ?? "";
+        adviceText.color = s.temperature < Climate.FrostLine ? Fx.Red : Fx.Amber;
     }
 
     public static Color Tint(float t) =>

@@ -114,7 +114,7 @@ public class GameBootstrap : MonoBehaviour
     void CatchUp()
     {
         int before = state.residents;
-        float gained = GameRules.ApplyOffline(state);
+        float gained = Offline.Catch(state);
         int lost = before - state.residents;
         Refresh();
         if (lost > 0) hud.FloatText("ЗА ВРЕМЯ ОТСУТСТВИЯ МОРОЗ УНЁС " + lost, Fx.Red);
