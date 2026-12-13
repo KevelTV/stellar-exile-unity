@@ -13,10 +13,9 @@ object HapticFeedback {
 
     fun playClickSound() {
         try {
-            if (toneGenerator == null) {
-                toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 50)
-            }
-            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 50)
+            val generator = toneGenerator
+                ?: ToneGenerator(AudioManager.STREAM_MUSIC, 50).also { toneGenerator = it }
+            generator.startTone(ToneGenerator.TONE_PROP_BEEP, 50)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -25,21 +24,19 @@ object HapticFeedback {
     fun vibrate(context: Context, duration: Long = 30) {
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-                vibratorManager.defaultVibrator
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
                 context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(duration)
-            }
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    fun release() {
+        toneGenerator?.release()
+        toneGenerator = null
     }
 }
