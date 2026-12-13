@@ -13,6 +13,8 @@ public static class SceneRig
     public const float Distance = 30f;
     // Дальше этой дистанции тени не рисуются: экономим видеопамять на телефоне
     public const float ShadowDistance = 30f;
+    // Сторона плиты под колонией. Не больше ~10: иначе плита закрывает весь экран и космос за ней не виден
+    public const float DeckSize = 10f;
     public static Light SunLight;   // ссылка на солнце для смены дня и ночи
 
     // Ссылка на солнце: смена дня и ночи (DayCycle) меняет его яркость и цвет
@@ -63,7 +65,7 @@ public static class SceneRig
         var deck = GameObject.CreatePrimitive(PrimitiveType.Plane);
         deck.name = "WreckDeck";
         deck.transform.position = Vector3.zero;
-        deck.transform.localScale = new Vector3(2f, 1f, 2f);   // Plane стандартно 10×10, станет 20×20
+        deck.transform.localScale = new Vector3(DeckSize / 10f, 1f, DeckSize / 10f);   // Plane стандартно 10×10
         Object.Destroy(deck.GetComponent<Collider>());         // коллайдер не нужен: по плите не тапают
         deck.GetComponent<Renderer>().sharedMaterial = Models.Mat(new Color(0.12f, 0.15f, 0.2f));
     }

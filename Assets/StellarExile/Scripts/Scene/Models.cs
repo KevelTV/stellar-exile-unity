@@ -30,19 +30,25 @@ public static class Models
         return go;
     }
 
-    // Материал цвета с кэшем. Работает и в Built-in, и в URP
+    // Материал цвета с кэшем. Освещённый, принимает и отбрасывает тени (Built-in RP)
     public static Material Mat(Color c)
     {
         if (cache.TryGetValue(c, out var cached)) return cached;
 
-        if (litShader == null)
-            litShader =
-                Shader.Find("Universal Render Pipeline/Lit") ??
-                Shader.Find("Standard") ??
-                Shader.Find("Unlit/Color");
-        var m = new Material(litShader);
-        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
-        if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+        // Shader.Find в билде не находит шейдеры, на которые никто не ссылается: получался розовый экран.
+        // Шейдер из папки Resources гарантированно попадает в сборку
+        if (litShader == null) litShader = Resources.Load<Shader>("StellarLit");
+
+        Material m;
+        if (litShader != null)
+        {
+            m = new Material(litShader) { color = c };
+        }
+        else
+        {
+            Debug.LogError("Не найден Resources/StellarLit.shader");
+            m = Fx.Solid(c);   // запасной вариант: без теней, но не розовый
+        }
 
         cache[c] = m;
         return m;
