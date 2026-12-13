@@ -13,10 +13,9 @@ public static class SceneRig
     public const float Distance = 30f;
     // Дальше этой дистанции тени не рисуются: экономим видеопамять на телефоне
     public const float ShadowDistance = 30f;
-    public static Light Sun;   // ссылка на солнце для смены дня и ночи
+    public static Light SunLight;   // ссылка на солнце для смены дня и ночи
 
     // Ссылка на солнце: смена дня и ночи (DayCycle) меняет его яркость и цвет
-    public static Light Sun;
 
     public static void Setup(Camera cam)
     {
@@ -48,8 +47,7 @@ public static class SceneRig
         sun.shadows = LightShadows.Soft;
         sun.shadowStrength = 0.75f;
         sun.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
-        Sun = sun;
-        Sun = sun;
+        SunLight = sun;
     }
 
     // Фоновый свет: тёмно-синий, чтобы тени не были чёрными

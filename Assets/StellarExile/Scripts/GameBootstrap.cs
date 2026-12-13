@@ -278,6 +278,28 @@ public class GameBootstrap : MonoBehaviour
                 break;
         }
 
+        state.expeditionCount++;
+        if (state.expeditionCount % 5 == 0)
+        {
+            state.scrap += 300;
+            state.gold += 100;
+            report += "\nБОНУС ЗА 5 ЭКСПЕДИЦИЙ: +300 ЛОМА, +100 ЗОЛОТА";
+        }
+
+        // Редкий бонус экспедиции: осколок случайного героя.
+        if (state.heroes != null && state.heroes.Count > 0 && UnityEngine.Random.value < 0.15f)
+        {
+            var hero = state.heroes[UnityEngine.Random.Range(0, state.heroes.Count)];
+            hero.shards += GameRules.ShardDrop;
+            report += "\nОСКОЛОК ГЕРОЯ: " + hero.name;
+        }
+
+        if (state.expeditionLog == null)
+            state.expeditionLog = new System.Collections.Generic.List<string>();
+        state.expeditionLog.Insert(0, "#" + state.expeditionCount + " · " + report);
+        if (state.expeditionLog.Count > 5)
+            state.expeditionLog.RemoveRange(5, state.expeditionLog.Count - 5);
+
         fx.Burst(reactor.transform.position, 30);
         Haptics.Tick(40);
         hud.FloatText(report, Fx.Amber);
@@ -374,7 +396,7 @@ public class GameBootstrap : MonoBehaviour
         lights.Apply(v);
         atmosphere.Apply(v);
         backdrop.Apply(v);
-        DayCycle.ApplySun(SceneRig.Sun);
+        DayCycle.ApplySun(SceneRig.SunLight);
     }
 
     void OnApplicationPause(bool paused)

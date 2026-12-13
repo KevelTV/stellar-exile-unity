@@ -43,7 +43,7 @@ public class Hud : MonoBehaviour
     RectTransform root, heroList, heroPanel;
     Font font;
     Text govText, brText, resText, goldText, levelText, statusText, eventText, armyInfo, huntTitle, huntInfo;
-    Text heroHeader, hpTitle, hpInfo, missionText;
+    Text heroHeader, hpTitle, hpInfo, missionText, expeditionLogText;
     StellarButton baseButton, wheelButton, recruitButton, huntButton, prevButton, nextButton, expeditionButton;
     GameState state;
     ResourceFly resourceFly;
@@ -276,7 +276,9 @@ public class Hud : MonoBehaviour
         nextButton.Clicked += () => StepHunt(1);
 
         huntInfo = MakeText(t, "", 30, Grey, TextAnchor.UpperCenter);
-        Put(huntInfo.rectTransform, TopMid, TopMid, new Vector2(0f, -290f), new Vector2(1000f, 460f));
+        Put(huntInfo.rectTransform, TopMid, TopMid, new Vector2(0f, -275f), new Vector2(1000f, 330f));
+        expeditionLogText = MakeText(t, "", 18, Grey, TextAnchor.UpperLeft);
+        Put(expeditionLogText.rectTransform, TopMid, TopMid, new Vector2(0f, -620f), new Vector2(1000f, 145f));
 
         huntButton = StellarButton.Create(t, font, "");
         huntButton.Tint = Fx.Red;
@@ -511,8 +513,18 @@ public class Hud : MonoBehaviour
         bool expeditionReady = s.stamina >= 20f;
         expeditionButton.Label.text = !expeditionOpen ? "ЭКСПЕДИЦИЯ: НУЖЕН МАЯК УР. 2"
             : !expeditionReady ? "ЭКСПЕДИЦИЯ: НУЖНО 20 ВЫНОСЛИВОСТИ"
-            : "ВЫЛЕТ В ДАЛЬНИЙ СЕКТОР · 20 ВЫН.";
+            : "ВЫЛЕТ · 20 ВЫН. · " + (5 - s.expeditionCount % 5) + " ДО БОНУСА";
         expeditionButton.Interactable = expeditionOpen && expeditionReady;
+
+        expeditionLogText.text = "ЖУРНАЛ ЭКСПЕДИЦИЙ";
+        if (s.expeditionLog != null)
+        {
+            int shown = Mathf.Min(3, s.expeditionLog.Count);
+            for (int i = 0; i < shown; i++)
+                expeditionLogText.text += "\\n" + s.expeditionLog[i];
+        }
+        if (s.expeditionLog == null || s.expeditionLog.Count == 0)
+            expeditionLogText.text += "\\nЗаписей пока нет";
 
         // Окно героя, если открыто
         if (openHero >= 0)
