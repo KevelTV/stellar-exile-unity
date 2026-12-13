@@ -46,6 +46,10 @@ public class Hud : MonoBehaviour
     Text heroHeader, hpTitle, hpInfo;
     StellarButton baseButton, wheelButton, recruitButton, huntButton, prevButton, nextButton;
     GameState state;
+    ResourceFly resourceFly;
+    bool hasResourceSnapshot;
+    float lastScrap, lastFuel, lastHeroXp;
+    int lastGold;
     int tab, openHero = -1;
     bool building, canBuild;
 
@@ -79,6 +83,7 @@ public class Hud : MonoBehaviour
         Vignette = DangerVignette.Create(root); // поверх вкладок, под панелями
         BuildTopBar();
         BuildNavBar();
+        resourceFly = ResourceFly.Create(root);
         ShowTab(TabBase);
     }
 
@@ -315,6 +320,24 @@ public class Hud : MonoBehaviour
 
     public void SetState(GameState s)
     {
+        if (hasResourceSnapshot)
+        {
+            if (s.scrap > lastScrap)
+                PlayResourceFly("+" + GameRules.Fmt(s.scrap - lastScrap) + " ЛОМА", Fx.Amber, resText.rectTransform);
+            if (s.fuel > lastFuel)
+                PlayResourceFly("+" + GameRules.Fmt(s.fuel - lastFuel) + " ТОПЛИВА", Fx.Cyan, resText.rectTransform);
+            if (s.gold > lastGold)
+                PlayResourceFly("+" + (s.gold - lastGold) + " ЗОЛОТА", Fx.Hex(0xFFB300), goldText.rectTransform);
+            if (s.heroXp > lastHeroXp)
+                PlayResourceFly("+" + GameRules.Fmt(s.heroXp - lastHeroXp) + " ОПЫТА", Fx.Cyan, goldText.rectTransform);
+        }
+
+        lastScrap = s.scrap;
+        lastFuel = s.fuel;
+        lastGold = s.gold;
+        lastHeroXp = s.heroXp;
+        hasResourceSnapshot = true;
+
         state = s;
         building = s.buildIndex >= 0;
 
@@ -564,6 +587,20 @@ public class Hud : MonoBehaviour
     static string Cost(int scrap, int fuel, int seconds) =>
         GameRules.Fmt(scrap) + " лома" + (fuel > 0 ? " + " + GameRules.Fmt(fuel) + " топл." : "") +
         " · " + GameRules.Clock(seconds);
+
+    void PlayResourceFly(string label, Color color, RectTransform target)
+    {
+        if (resourceFly == null || target == null) return;
+
+        Vector2 end;
+        Vector2 start;
+        Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, target.position);
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out end))
+            return;
+
+        start = end + Vector2.down * 90f;
+        resourceFly.Play(label, color, start, end);
+    }
 
     public void FloatText(string s, Color c) => StartCoroutine(FloatRoutine(s, c));
 
