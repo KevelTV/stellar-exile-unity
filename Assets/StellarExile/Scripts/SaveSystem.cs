@@ -26,8 +26,8 @@ public class GameState
     public int battleRating;
     public List<HeroData> heroes = new List<HeroData>();
 
-    // Уровни: свалка, топливный завод, казарма, лагерь, лаборатория, лазарет
-    public int[] buildings = new int[6];
+    // Уровни: свалка, топливный завод, казарма, лагерь, лаборатория, лазарет, печь, жилой блок
+    public int[] buildings = new int[8];
     public int buildIndex = -1;   // что строится, -1 = очередь свободна
     public long buildEndUnix;
 
@@ -51,11 +51,9 @@ public class GameState
     public long lastSeenUnix;
     public long wheelDay = -1;    // день последнего спина колеса
 
-    // Климат и жители
-    public int furnaceLevel;      // уровень печи, 0 = печи нет (само здание появится в блоке 2)
+    // Климат и жители. Уровни печи и жилья лежат в buildings
     public float temperature;     // температура колонии, °C
     public float heatCover;       // доля тепла от печи за последний тик, 0..1
-    public int housingLevel;      // жилой блок, 0 = только базовое жильё корабля
     public int residents;         // сколько жителей сейчас
     public float growthAcc;       // дробный накопитель роста
     public float goldAcc;         // дробный накопитель золота от жителей

@@ -11,7 +11,7 @@ public static class Residents
     const float GrowthPerResidentPerHour = 0.1f;
     const float ColdDeathPerHour = 0.05f;   // доля жителей в час ниже FrostLine
 
-    public static int Cap(GameState s) => BaseHousing + HousingPerLevel * s.housingLevel;
+    public static int Cap(GameState s) => BaseHousing + HousingPerLevel * GameRules.Level(s, GameRules.Housing);
 
     public static void Tick(GameState s, float seconds)
     {
@@ -53,10 +53,9 @@ public static class Residents
         }
     }
 
-    // Чинит значения старых сохранений
+    // Чинит значения старых сохранений. Вызывается после изменения размера buildings
     public static void Normalize(GameState s)
     {
-        s.housingLevel = Mathf.Max(0, s.housingLevel);
         s.residents = Mathf.Clamp(s.residents, 0, Cap(s));
         s.growthAcc = Mathf.Max(0f, s.growthAcc);
         s.goldAcc = Mathf.Max(0f, s.goldAcc);

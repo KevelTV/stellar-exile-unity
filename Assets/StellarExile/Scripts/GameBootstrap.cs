@@ -1,4 +1,3 @@
-using UnityEngine.EventSystems;
 using UnityEngine;
 
 public class GameBootstrap : MonoBehaviour
@@ -11,6 +10,8 @@ public class GameBootstrap : MonoBehaviour
     BurstFx fx;
     CameraShake shake;
     Hud hud;
+    ClimateView climate;
+    FrostOverlay frost;
     float incomeTimer, saveTimer, vignetteTimer;
 
     void Awake()
@@ -56,6 +57,11 @@ public class GameBootstrap : MonoBehaviour
         hud.HuntClicked += OnHunt;
         hud.WheelClicked += OnWheel;
 
+        // Климат: панель во вкладке «База» и иней по краям экрана
+        var baseTab = hud.transform.Find("БАЗА");
+        climate = ClimateView.Create(baseTab != null ? baseTab : hud.transform);
+        frost = FrostOverlay.Create((RectTransform)hud.transform);
+
         // Тап по реактору чисто косметический
         reactor.Tapped += _ =>
         {
@@ -83,7 +89,10 @@ public class GameBootstrap : MonoBehaviour
         if (incomeTimer >= 1f)
         {
             incomeTimer -= 1f;
+            int before = state.residents;
             GameRules.Tick(state, 1f);
+            int lost = before - state.residents;
+            if (lost > 0) WarnCold(lost);
             Refresh();
         }
 
@@ -101,12 +110,22 @@ public class GameBootstrap : MonoBehaviour
         }
     }
 
-    // Доход и лечение за время, пока игра была закрыта или свёрнута
+    // Доход, лечение и мороз за время, пока игра была закрыта или свёрнута
     void CatchUp()
     {
+        int before = state.residents;
         float gained = GameRules.ApplyOffline(state);
+        int lost = before - state.residents;
         Refresh();
-        if (gained >= 100f) hud.FloatText("ОФЛАЙН: +" + GameRules.Fmt(gained) + " ЛОМА", Fx.Amber);
+        if (lost > 0) hud.FloatText("ЗА ВРЕМЯ ОТСУТСТВИЯ МОРОЗ УНЁС " + lost, Fx.Red);
+        else if (gained >= 100f) hud.FloatText("ОФЛАЙН: +" + GameRules.Fmt(gained) + " ЛОМА", Fx.Amber);
+    }
+
+    void WarnCold(int lost)
+    {
+        hud.FloatText("МОРОЗ: ПОГИБЛО " + lost, Fx.Red);
+        hud.Vignette.Active = true;
+        vignetteTimer = 1.5f;
     }
 
     void Apply(bool ok)
@@ -222,6 +241,8 @@ public class GameBootstrap : MonoBehaviour
         reactor.Level = state.reactorLevel;
         city.Level = state.reactorLevel;
         hud.SetState(state);
+        climate.Set(state);
+        frost.Set(state.temperature);
     }
 
     void OnApplicationPause(bool paused)

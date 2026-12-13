@@ -8,7 +8,9 @@ public static class Climate
     public const float ChillLine = -15f;  // ниже: производство падает
     public const float FrostLine = -25f;  // ниже: рост остановлен, жители гибнут
     const float DriftPerMin = 0.5f;       // градусов в минуту, с которой температура тянется к цели
-    const float FuelPerLevelPerMin = 4f;  // топлива в минуту на каждый уровень печи
+    const float FuelPerLevelPerMin = 40f; // топлива в минуту на каждый уровень печи
+    const float HeatBase = 8f;            // тепла от печи: база + за уровень
+    const float HeatPerLevel = 4f;
 
     // Днём теплее (пик около 14:00), ночью холоднее (минимум около 02:00)
     public static float OutsideTemp()
@@ -18,24 +20,26 @@ public static class Climate
         return -30f + 5f * Mathf.Sin((hour - 8f) / 24f * 2f * Mathf.PI);
     }
 
-    public static float FurnaceHeat(int level) => level <= 0 ? 0f : 6f + 3f * level;
+    public static float FurnaceHeat(int level) => level <= 0 ? 0f : HeatBase + HeatPerLevel * level;
 
     public static float FuelPerSec(int level) => FuelPerLevelPerMin * level / 60f;
 
     // Куда тянется температура прямо сейчас
     public static float TargetTemp(GameState s) =>
-        Mathf.Min(MaxTemp, OutsideTemp() + FurnaceHeat(s.furnaceLevel) * s.heatCover);
+        Mathf.Min(MaxTemp, OutsideTemp() + FurnaceHeat(GameRules.Level(s, GameRules.Furnace)) * s.heatCover);
 
     public static void Tick(GameState s, float seconds)
     {
+        int level = GameRules.Level(s, GameRules.Furnace);
+
         // Печь сжигает топливо. Если его не хватает, тепла идёт меньше
-        if (s.furnaceLevel <= 0)
+        if (level <= 0)
         {
             s.heatCover = 0f;
         }
         else
         {
-            float need = FuelPerSec(s.furnaceLevel) * seconds;
+            float need = FuelPerSec(level) * seconds;
             float burned = Mathf.Min(s.fuel, need);
             s.fuel -= burned;
             s.heatCover = need > 0f ? burned / need : 0f;
@@ -51,10 +55,18 @@ public static class Climate
     public static string Stage(float t) =>
         t >= 0f ? "ТЕПЛО" : t >= ChillLine ? "ПРОХЛАДНО" : t >= FrostLine ? "МОРОЗ" : "ЛЮТЫЙ МОРОЗ";
 
+    // Строка для вкладки «Здания»
+    public static string FurnaceInfo(GameState s)
+    {
+        int l = GameRules.Level(s, GameRules.Furnace);
+        if (l <= 0) return "Без печи колония замёрзнет";
+        return "Тепло +" + Mathf.RoundToInt(FurnaceHeat(l)) + "° · топлива " +
+               Mathf.RoundToInt(FuelPerLevelPerMin * l) + "/мин";
+    }
+
     // Чинит значения старых сохранений
     public static void Normalize(GameState s)
     {
-        s.furnaceLevel = Mathf.Max(0, s.furnaceLevel);
         s.heatCover = Mathf.Clamp01(s.heatCover);
         s.temperature = Mathf.Clamp(s.temperature, MinTemp, MaxTemp);
     }

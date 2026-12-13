@@ -1,24 +1,67 @@
 using UnityEngine;
+using UnityEngine.UI;
 
-// Как климат выглядит в интерфейсе: цвет и строки для вкладки «База»
-public static class ClimateView
+// Панель климата во вкладке «База»: температура, печь и жители
+public class ClimateView : MonoBehaviour
 {
+    Text tempText, residentsText;
+
+    public static ClimateView Create(Transform parent)
+    {
+        var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        var rt = Fx.UI("Climate", parent);
+        Fx.Stretch(rt);
+        var view = rt.gameObject.AddComponent<ClimateView>();
+        view.tempText = MakeLine(rt, font, 36, -370f);
+        view.residentsText = MakeLine(rt, font, 28, -425f);
+        return view;
+    }
+
+    static Text MakeLine(RectTransform parent, Font font, int size, float y)
+    {
+        var rt = Fx.UI("Line", parent);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, y);
+        rt.sizeDelta = new Vector2(1000f, 50f);
+
+        var t = rt.gameObject.AddComponent<Text>();
+        t.font = font;
+        t.fontSize = size;
+        t.fontStyle = FontStyle.Bold;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    public void Set(GameState s)
+    {
+        tempText.text = TempLine(s);
+        tempText.color = Tint(s.temperature);
+        residentsText.text = ResidentsLine(s);
+    }
+
     public static Color Tint(float t) =>
         t >= 0f ? Fx.Amber : t >= Climate.ChillLine ? Fx.Cyan : t >= Climate.FrostLine ? Fx.Hex(0x64B5F6) : Fx.Red;
 
-    public static string Line(GameState s)
+    static string TempLine(GameState s)
     {
+        int l = GameRules.Level(s, GameRules.Furnace);
         string furnace =
-            s.furnaceLevel <= 0 ? "печи нет" :
+            l <= 0 ? "печи нет" :
             s.heatCover <= 0f ? "печь без топлива" :
-            s.heatCover < 1f ? "печь греет частично" : "печь греет";
-        return Climate.Stage(s.temperature) + " " + Mathf.RoundToInt(s.temperature) + "°  ·  " + furnace;
+            s.heatCover < 1f ? "печь греет вполсилы" : "печь греет";
+        return Climate.Stage(s.temperature) + " " + Mathf.RoundToInt(s.temperature) + "° · " + furnace;
     }
 
-    public static string ResidentsLine(GameState s)
+    static string ResidentsLine(GameState s)
     {
-        float perHour = s.residents * Residents.GoldPerResidentPerHour * Climate.ProductionMult(s.temperature);
+        float mult = Climate.ProductionMult(s.temperature);
+        int perHour = Mathf.RoundToInt(s.residents * Residents.GoldPerResidentPerHour * mult);
+        string cold = mult < 1f ? "  ·  холод −" + Mathf.RoundToInt((1f - mult) * 100f) + "%" : "";
         return "Жители " + s.residents + " / " + Residents.Cap(s) +
-               "  ·  +" + Mathf.RoundToInt(perHour) + " золота/ч";
+               "  ·  +" + perHour + " золота/ч" + cold;
     }
 }

@@ -3,7 +3,8 @@ using UnityEngine;
 
 public static class GameRules
 {
-    public const int Reactor = 0, Scrapyard = 1, Refinery = 2, Barracks = 3, Camp = 4, Lab = 5, Infirmary = 6, BuildingCount = 7;
+    public const int Reactor = 0, Scrapyard = 1, Refinery = 2, Barracks = 3, Camp = 4, Lab = 5, Infirmary = 6,
+        Furnace = 7, Housing = 8, BuildingCount = 9;
     public const int QBuild = 0, QTrain = 1, QResearch = 2;
     public const int TechMining = 0, TechWeapons = 1, TechEngineering = 2, TechMedicine = 3, TechCount = 4;
     public const int Infantry = 0, Lancer = 1, Marksman = 2, TroopTypes = 3;
@@ -15,7 +16,8 @@ public static class GameRules
     const float OfflineCapSeconds = 8f * 3600f;
 
     public static readonly string[] Names =
-        { "РЕАКТОР", "СВАЛКА", "ТОПЛИВНЫЙ ЗАВОД", "КАЗАРМА", "ЛАГЕРЬ ПОДГОТОВКИ", "ЛАБОРАТОРИЯ", "ЛАЗАРЕТ" };
+        { "РЕАКТОР", "СВАЛКА", "ТОПЛИВНЫЙ ЗАВОД", "КАЗАРМА", "ЛАГЕРЬ ПОДГОТОВКИ", "ЛАБОРАТОРИЯ", "ЛАЗАРЕТ",
+          "ПЕЧЬ", "ЖИЛОЙ БЛОК" };
     public static readonly string[] TechNames = { "ДОБЫЧА", "ОРУЖИЕ", "ИНЖЕНЕРИЯ", "ПОЛЕВАЯ МЕДИЦИНА" };
     public static readonly string[] TroopNames = { "ШТУРМОВИКИ", "КОПЕЙЩИКИ", "СНАЙПЕРЫ" };
     public static readonly string[] SkillNames = { "НАТИСК", "ВЫЖИВАНИЕ" };
@@ -24,9 +26,9 @@ public static class GameRules
     static readonly int[] TroopScrapK = { 20, 30, 45 };
     static readonly int[] TroopFuelK = { 8, 14, 22 };
     static readonly int[] TroopSecondsK = { 2, 3, 4 };
-    static readonly int[] UnlockAt = { 1, 1, 2, 3, 5, 4, 4 };
-    static readonly int[] ScrapK = { 0, 150, 200, 250, 300, 350, 400 };
-    static readonly int[] FuelK = { 0, 0, 0, 100, 150, 200, 200 };
+    static readonly int[] UnlockAt = { 1, 1, 2, 3, 5, 4, 4, 1, 2 };
+    static readonly int[] ScrapK = { 0, 150, 200, 250, 300, 350, 400, 150, 250 };
+    static readonly int[] FuelK = { 0, 0, 0, 100, 150, 200, 200, 0, 0 };
 
     // Пул героев для призыва. Первые два — стартовые
     static readonly string[] PoolNames =
@@ -129,6 +131,10 @@ public static class GameRules
         if (s.trainCount > 0 && s.trainEndUnix <= 0) s.trainCount = 0;
 
         if (WoundedTotal(s) == 0) s.healAcc = 0f;
+
+        // Климат и жители читают уровни зданий, поэтому идут после изменения размера buildings
+        Climate.Normalize(s);
+        Residents.Normalize(s);
         Recalc(s);
     }
 
@@ -236,6 +242,8 @@ public static class GameRules
             case Barracks: return "Вместимость: " + TroopCap(s) + " солдат";
             case Camp: return "Опыт героев: " + HeroXpPerSec(s).ToString("0.#") + "/с";
             case Lab: return "Исследования до ур. " + Mathf.Min(Level(s, Lab), MaxTech);
+            case Furnace: return Climate.FurnaceInfo(s);
+            case Housing: return "Жильё: " + Residents.Cap(s) + " · жители " + s.residents;
             default: return "Лечит " + HealPerMin(s) + "/мин · вмест. " + WoundedCap(s);
         }
     }
@@ -249,11 +257,16 @@ public static class GameRules
 
     public static void Tick(GameState s, float seconds)
     {
-        s.scrap += ScrapPerSec(s) * seconds;
-        s.fuel += FuelPerSec(s) * seconds;
+        // Сначала печь жжёт топливо и двигает температуру, потом считается производство
+        Climate.Tick(s, seconds);
+        float mult = Climate.ProductionMult(s.temperature);
+
+        s.scrap += ScrapPerSec(s) * seconds * mult;
+        s.fuel += FuelPerSec(s) * seconds * mult;
         s.heroXp += HeroXpPerSec(s) * seconds;
         s.stamina = Mathf.Min(MaxStamina, s.stamina + seconds / 60f);
         Heal(s, seconds);
+        Residents.Tick(s, seconds);
     }
 
     // Начисляет доход за время отсутствия (не больше 8 часов). Возвращает полученный лом
@@ -654,6 +667,7 @@ public static class GameRules
     }
 
     // --- Общее ---
+
 
     public static void Recalc(GameState s)
     {
