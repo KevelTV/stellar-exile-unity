@@ -53,8 +53,7 @@ public class GameBootstrap : MonoBehaviour
 
         city = New<ColonyCity>("City");
         city.Build(cam);
-
-        Models.Spawn("habitat", Spots[1], 1f);
+        city.BuildingTapped += OnBuildingTapped;
 
         reactor = New<ReactorCore>("Reactor");
         reactor.transform.position = Spots[0];
@@ -104,7 +103,7 @@ public class GameBootstrap : MonoBehaviour
         int built = GameRules.TryCompleteBuild(state);
         if (built >= 0)
         {
-            buildFx.PlayAt(reactor.transform.position);
+            buildFx.PlayAt(built == GameRules.Reactor ? reactor.transform.position : city.PositionOf(built));
             Celebrate(GameRules.Names[built] + ": УР. " + GameRules.Level(state, built));
         }
 
@@ -149,6 +148,14 @@ public class GameBootstrap : MonoBehaviour
         Refresh();
         if (lost > 0) hud.FloatText("ЗА ВРЕМЯ ОТСУТСТВИЯ БЕЗ ВОЗДУХА ПОГИБЛО " + lost, Fx.Red);
         else if (gained >= 100f) hud.FloatText("ОФЛАЙН: +" + GameRules.Fmt(gained) + " ЛОМА", Fx.Amber);
+    }
+
+    // Тап по зданию на базе: открываем вкладку зданий и показываем, что это и что оно даёт
+    void OnBuildingTapped(int index)
+    {
+        Haptics.Tick();
+        hud.OpenBuildings();
+        hud.FloatText(GameRules.Names[index] + " · УР. " + GameRules.Level(state, index) + " · " + GameRules.Effect(state, index), Fx.Cyan);
     }
 
     void WarnLoss(int lost)
@@ -386,11 +393,12 @@ public class GameBootstrap : MonoBehaviour
     void Refresh()
     {
         reactor.Level = state.reactorLevel;
-        city.Level = state.reactorLevel;
         hud.SetState(state);
 
         survival.Refresh(state);
         var v = survival.Current;
+        city.SetState(state);
+        city.Power = v.Energy;
         view.Set(state, v);
         breath.Apply(v);
         sanityFx.Apply(v);

@@ -312,6 +312,9 @@ public class Hud : MonoBehaviour
         SetState(state);
     }
 
+    // Открывает вкладку зданий (тап по зданию на базе)
+    public void OpenBuildings() => ShowTab(TabBuildings);
+
     void ShowTab(int index)
     {
         CloseHeroPanel();
