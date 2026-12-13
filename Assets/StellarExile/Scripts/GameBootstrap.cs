@@ -5,8 +5,10 @@ public class GameBootstrap : MonoBehaviour
     const float AutoSaveInterval = 10f;
 
     GameState state;
+    readonly SurvivalState survival = new SurvivalState();
     ReactorCore reactor;
     ColonyCity city;
+    SpaceParallax backdrop;
     BurstFx fx;
     CameraShake shake;
     Hud hud;
@@ -34,7 +36,9 @@ public class GameBootstrap : MonoBehaviour
         if (cam.GetComponent<PhysicsRaycaster>() == null) cam.gameObject.AddComponent<PhysicsRaycaster>();
         shake = cam.gameObject.AddComponent<CameraShake>();
 
-        New<SpaceBackdrop>("Backdrop").Build(cam);
+        // Космический фон: параллакс, туманность, обломки и планета
+        backdrop = New<SpaceParallax>("Parallax");
+        backdrop.Build(cam);
 
         city = New<ColonyCity>("City");
         city.Build(cam);
@@ -51,13 +55,13 @@ public class GameBootstrap : MonoBehaviour
         hud.UpgradeClicked += i => Apply(GameRules.StartBuild(state, i));
         hud.ResearchClicked += i => Apply(GameRules.StartResearch(state, i));
         hud.TrainClicked += t => Apply(GameRules.StartTrain(state, t, GameRules.MaxTrain(state, t)));
-        hud.SpeedUpClicked += q => Apply(GameRules.SpeedUp(state, q)); // завершится в следующем кадре
+        hud.SpeedUpClicked += q => Apply(GameRules.SpeedUp(state, q));
         hud.HeroActionClicked += OnHeroAction;
         hud.RecruitClicked += OnRecruit;
         hud.HuntClicked += OnHunt;
         hud.WheelClicked += OnWheel;
 
-        // Климат: панель во вкладке «База» и иней по краям экрана
+        // Климат: панель во вкладке «База» и иней по краям экрана (уйдёт в блоке 6)
         var baseTab = hud.transform.Find("БАЗА");
         climate = ClimateView.Create(baseTab != null ? baseTab : hud.transform);
         frost = FrostOverlay.Create((RectTransform)hud.transform);
@@ -151,7 +155,7 @@ public class GameBootstrap : MonoBehaviour
     void OnHeroAction(int hero, int action)
     {
         if (hero < 0 || hero >= state.heroes.Count) return;
-        string msg = null;
+        string msg;
         bool ok;
         if (action == Hud.ActLevel)
         {
@@ -243,6 +247,10 @@ public class GameBootstrap : MonoBehaviour
         hud.SetState(state);
         climate.Set(state);
         frost.Set(state.temperature);
+
+        // Единая система состояний раздаёт значения всем эффектам
+        survival.Refresh(state);
+        backdrop.Apply(survival.Current);
     }
 
     void OnApplicationPause(bool paused)

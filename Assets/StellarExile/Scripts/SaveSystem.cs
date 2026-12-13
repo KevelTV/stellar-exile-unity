@@ -58,6 +58,8 @@ public class GameState
     public float growthAcc;       // дробный накопитель роста
     public float goldAcc;         // дробный накопитель золота от жителей
     public float coldAcc;         // дробный накопитель смертей от мороза
+    public float oxygen = 1f;     // кислород 0..1, блок 6
+    public float sanity = 1f;     // рассудок 0..1, блок 7
 }
 
 public static class SaveSystem
