@@ -508,9 +508,11 @@ public class Hud : MonoBehaviour
         huntButton.Label.text = hasStamina ? "ОХОТИТЬСЯ" : "НЕТ ВЫНОСЛИВОСТИ";
         huntButton.Interactable = hasStamina;
         bool expeditionOpen = GameRules.Level(s, GameRules.Beacon) >= 2;
+        bool expeditionReady = s.stamina >= 20f;
         expeditionButton.Label.text = !expeditionOpen ? "ЭКСПЕДИЦИЯ: НУЖЕН МАЯК УР. 2"
-            : s.expeditionClaimed ? "ЭКСПЕДИЦИЯ ЗАВЕРШЕНА" : "ОТПРАВИТЬСЯ В ДАЛЬНИЙ СЕКТОР";
-        expeditionButton.Interactable = expeditionOpen && !s.expeditionClaimed;
+            : !expeditionReady ? "ЭКСПЕДИЦИЯ: НУЖНО 20 ВЫНОСЛИВОСТИ"
+            : "ВЫЛЕТ В ДАЛЬНИЙ СЕКТОР · 20 ВЫН.";
+        expeditionButton.Interactable = expeditionOpen && expeditionReady;
 
         // Окно героя, если открыто
         if (openHero >= 0)

@@ -232,17 +232,55 @@ public class GameBootstrap : MonoBehaviour
 
     void OnExpedition()
     {
-        if (state.expeditionClaimed || GameRules.Level(state, GameRules.Beacon) < 2) return;
+        const float staminaCost = 20f;
+        if (GameRules.Level(state, GameRules.Beacon) < 2 || state.stamina < staminaCost) return;
 
-        state.expeditionClaimed = true;
-        state.scrap += 800;
-        state.fuel += 250;
-        state.heroXp += 200;
-        state.gold += 100;
+        state.stamina -= staminaCost;
+        string report;
+
+        switch (UnityEngine.Random.Range(0, 4))
+        {
+            case 0:
+                int scrapFound = UnityEngine.Random.Range(500, 901);
+                int fuelFound = UnityEngine.Random.Range(100, 201);
+                int goldFound = UnityEngine.Random.Range(20, 41);
+                state.scrap += scrapFound;
+                state.fuel += fuelFound;
+                state.gold += goldFound;
+                report = "ОБНАРУЖЕНА ЗАБРОШЕННАЯ СТАНЦИЯ: +" +
+                    scrapFound + " ЛОМА, +" + fuelFound + " ТОПЛИВА, +" + goldFound + " ЗОЛОТА";
+                break;
+
+            case 1:
+                int dataXp = UnityEngine.Random.Range(150, 301);
+                int dataGold = UnityEngine.Random.Range(40, 81);
+                state.heroXp += dataXp;
+                state.gold += dataGold;
+                report = "СОБРАНЫ ДАННЫЕ: +" + dataXp + " ОПЫТА, +" + dataGold + " ЗОЛОТА";
+                break;
+
+            case 2:
+                int salvage = UnityEngine.Random.Range(300, 601);
+                int salvageFuel = UnityEngine.Random.Range(150, 301);
+                state.scrap += salvage;
+                state.fuel += salvageFuel;
+                report = "НАЙДЕН ГРУЗОВОЙ КОНТЕЙНЕР: +" +
+                    salvage + " ЛОМА, +" + salvageFuel + " ТОПЛИВА";
+                break;
+
+            default:
+                int scanXp = UnityEngine.Random.Range(100, 201);
+                int scanGold = UnityEngine.Random.Range(50, 101);
+                state.heroXp += scanXp;
+                state.gold += scanGold;
+                report = "СИГНАЛ ИЗ ДАЛЬНЕГО СЕКТОРА: +" +
+                    scanXp + " ОПЫТА, +" + scanGold + " ЗОЛОТА";
+                break;
+        }
 
         fx.Burst(reactor.transform.position, 30);
         Haptics.Tick(40);
-        hud.FloatText("ЭКСПЕДИЦИЯ: +800 ЛОМА, +250 ТОПЛИВА, +100 ЗОЛОТА", Fx.Amber);
+        hud.FloatText(report, Fx.Amber);
         SaveAndRefresh();
     }
 
