@@ -1,0 +1,671 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class Hud : MonoBehaviour
+{
+    // Коды действий в панели героя: уровень, звезда, навык (+k), снаряжение (+слот)
+    public const int ActLevel = 0, ActStar = 1, ActSkill = 10, ActGear = 20;
+
+    public event Action<int> UpgradeClicked, ResearchClicked, TrainClicked, SpeedUpClicked, HuntClicked;
+    public event Action<int, int> HeroActionClicked;
+    public event Action RecruitClicked, WheelClicked;
+    public DangerVignette Vignette { get; private set; }
+    public int HuntLevel { get; set; } = 1;
+
+    class Row
+    {
+        public Text title, line1, line2;
+        public StellarButton button;
+    }
+
+    const float TopH = 170f, NavH = 170f, RowH = 140f, RowStep = 150f;
+    const int TabBase = 0, TabBuildings = 1, TabArmy = 2, TabTech = 3, TabHeroes = 4, TabHunt = 5;
+    static readonly string[] TabNames = { "БАЗА", "ЗДАНИЯ", "АРМИЯ", "НАУКА", "ГЕРОИ", "ОХОТА" };
+    static readonly Color Muted = Fx.Hex(0x78909C);
+    static readonly Color Grey = Fx.Hex(0xB0BEC5);
+    static readonly Vector2 TopLeft = new Vector2(0f, 1f);
+    static readonly Vector2 TopMid = new Vector2(0.5f, 1f);
+    static readonly Vector2 TopRight = new Vector2(1f, 1f);
+    static readonly Vector2 BottomMid = new Vector2(0.5f, 0f);
+
+    readonly RectTransform[] tabs = new RectTransform[6];
+    readonly StellarButton[] nav = new StellarButton[6];
+    readonly List<Row> buildingRows = new List<Row>();
+    readonly List<Row> armyRows = new List<Row>();
+    readonly List<Row> techRows = new List<Row>();
+    readonly List<Row> heroRows = new List<Row>();
+    // Кнопки панели героя: уровень, звезда, навыки, снаряжение
+    readonly StellarButton[] heroButtons = new StellarButton[2 + GameRules.SkillCount + GameRules.GearSlots];
+
+    RectTransform root, heroList, heroPanel;
+    Font font;
+    Text govText, brText, resText, goldText, levelText, statusText, eventText, armyInfo, huntTitle, huntInfo;
+    Text heroHeader, hpTitle, hpInfo;
+    StellarButton baseButton, wheelButton, recruitButton, huntButton, prevButton, nextButton;
+    GameState state;
+    int tab, openHero = -1;
+    bool building, canBuild;
+
+    public static Hud Create()
+    {
+        var go = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        go.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        var scaler = go.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1080f, 1920f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        var hud = go.AddComponent<Hud>();
+        hud.Build();
+        return hud;
+    }
+
+    void Build()
+    {
+        root = (RectTransform)transform;
+        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+        BuildBaseTab();
+        BuildEventWidgets();
+        BuildBuildingsTab();
+        BuildArmyTab();
+        BuildTechTab();
+        BuildHeroesTab();
+        BuildHeroPanel();
+        BuildHuntTab();
+        Vignette = DangerVignette.Create(root); // поверх вкладок, под панелями
+        BuildTopBar();
+        BuildNavBar();
+        ShowTab(TabBase);
+    }
+
+    void BuildTopBar()
+    {
+        var bar = Band("TopBar", true, TopH);
+        var right = new Vector2(1f, 1f);
+
+        govText = MakeText(bar, "", 30, Color.white, TextAnchor.MiddleLeft);
+        Put(govText.rectTransform, TopLeft, TopLeft, new Vector2(40f, -30f), new Vector2(500f, 50f));
+        brText = MakeText(bar, "", 26, Fx.Cyan, TextAnchor.MiddleLeft);
+        Put(brText.rectTransform, TopLeft, TopLeft, new Vector2(40f, -90f), new Vector2(500f, 44f));
+
+        resText = MakeText(bar, "", 28, Grey, TextAnchor.MiddleRight);
+        Put(resText.rectTransform, right, right, new Vector2(-40f, -30f), new Vector2(480f, 50f));
+        goldText = MakeText(bar, "", 28, Fx.Hex(0xFFB300), TextAnchor.MiddleRight);
+        Put(goldText.rectTransform, right, right, new Vector2(-40f, -90f), new Vector2(480f, 44f));
+    }
+
+    void BuildBaseTab()
+    {
+        // Без фона: 3D-город виден насквозь и реактор остаётся кликабельным
+        var t = MakeTab(TabBase, null);
+
+        var colony = MakeText(t, "КОЛОНИЯ «ОВЕРЛОРД»", 34, Fx.Cyan);
+        Put(colony.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 30f), new Vector2(900f, 50f));
+        levelText = MakeText(t, "", 72, Color.white);
+        Put(levelText.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 90f), new Vector2(900f, 90f));
+
+        statusText = MakeText(t, "", 28, Grey);
+        Put(statusText.rectTransform, BottomMid, BottomMid, new Vector2(0f, NavH + 180f), new Vector2(1000f, 50f));
+
+        // Одна кнопка: улучшить реактор, а во время стройки — ускорить
+        baseButton = StellarButton.Create(t, font, "");
+        Put((RectTransform)baseButton.transform, BottomMid, BottomMid, new Vector2(0f, NavH + 40f), new Vector2(760f, 120f));
+        baseButton.Clicked += () =>
+        {
+            if (building) SpeedUpClicked?.Invoke(GameRules.QBuild);
+            else UpgradeClicked?.Invoke(GameRules.Reactor);
+        };
+    }
+
+    void BuildEventWidgets()
+    {
+        var t = tabs[TabBase];
+        eventText = MakeText(t, "", 26, Fx.Amber);
+        Put(eventText.rectTransform, BottomMid, BottomMid, new Vector2(0f, NavH + 370f), new Vector2(1000f, 80f));
+
+        wheelButton = StellarButton.Create(t, font, "КОЛЕСО СИНГУЛЯРНОСТИ: КРУТИТЬ!");
+        wheelButton.Tint = Fx.Amber;
+        Put((RectTransform)wheelButton.transform, BottomMid, BottomMid, new Vector2(0f, NavH + 250f), new Vector2(760f, 100f));
+        wheelButton.Clicked += () => WheelClicked?.Invoke();
+    }
+
+    void UpdateEvent(GameState s)
+    {
+        string bonus = (GameRules.LeviathanDay ? "Награды охоты x2  " : "") +
+                       (GameRules.DefenseDay ? "Потери -50%  " : "") +
+                       (GameRules.WheelDay ? (GameRules.WheelReady(s) ? "Колесо готово" : "Колесо использовано") : "");
+        eventText.text = "СЕГОДНЯ: " + GameRules.EventToday + "\n" + bonus;
+        wheelButton.gameObject.SetActive(GameRules.WheelReady(s));
+    }
+
+    void BuildBuildingsTab()
+    {
+        var list = MakeList(MakeTab(TabBuildings, "ЗДАНИЯ"));
+        for (int i = 0; i < GameRules.BuildingCount; i++)
+        {
+            int index = i;
+            buildingRows.Add(MakeRow(list, i, () =>
+            {
+                if (state != null && state.buildIndex == index) SpeedUpClicked?.Invoke(GameRules.QBuild);
+                else UpgradeClicked?.Invoke(index);
+            }));
+        }
+    }
+
+    void BuildArmyTab()
+    {
+        var t = MakeTab(TabArmy, "АРМИЯ");
+
+        armyInfo = MakeText(t, "", 28, Grey, TextAnchor.UpperCenter);
+        Put(armyInfo.rectTransform, TopMid, TopMid, new Vector2(0f, -150f), new Vector2(1000f, 260f));
+
+        var list = MakeList(t, 430f);
+        for (int i = 0; i < GameRules.TroopTypes; i++)
+        {
+            int type = i;
+            armyRows.Add(MakeRow(list, i, () =>
+            {
+                if (state == null) return;
+                // Строка обучающегося типа ускоряет обучение, остальные — запускают его
+                if (state.trainCount > 0 && state.trainType == type) SpeedUpClicked?.Invoke(GameRules.QTrain);
+                else TrainClicked?.Invoke(type);
+            }));
+        }
+    }
+
+    void BuildTechTab()
+    {
+        var list = MakeList(MakeTab(TabTech, "ИССЛЕДОВАНИЯ"));
+        for (int i = 0; i < GameRules.TechCount; i++)
+        {
+            int index = i;
+            techRows.Add(MakeRow(list, i, () =>
+            {
+                if (state != null && state.researchIndex == index) SpeedUpClicked?.Invoke(GameRules.QResearch);
+                else ResearchClicked?.Invoke(index);
+            }));
+        }
+    }
+
+    void BuildHeroesTab()
+    {
+        var t = MakeTab(TabHeroes, "СПЕЦИАЛИСТЫ");
+
+        heroHeader = MakeText(t, "", 26, Grey, TextAnchor.MiddleLeft);
+        Put(heroHeader.rectTransform, TopLeft, TopLeft, new Vector2(40f, -100f), new Vector2(1000f, 40f));
+
+        heroList = MakeList(t, 160f);
+
+        recruitButton = StellarButton.Create(t, font, "");
+        recruitButton.Tint = Fx.Amber;
+        Put((RectTransform)recruitButton.transform, BottomMid, BottomMid, new Vector2(0f, 30f), new Vector2(760f, 110f));
+        recruitButton.Clicked += () => RecruitClicked?.Invoke();
+    }
+
+    // Окно героя поверх вкладки «Герои»: звёзды, навыки, снаряжение
+    void BuildHeroPanel()
+    {
+        heroPanel = Fx.UI("HeroPanel", root);
+        Fx.Stretch(heroPanel);
+        heroPanel.offsetMin = new Vector2(0f, NavH);
+        heroPanel.offsetMax = new Vector2(0f, -TopH);
+        heroPanel.gameObject.AddComponent<Image>().color = new Color(Fx.Panel.r, Fx.Panel.g, Fx.Panel.b, 0.97f);
+
+        hpTitle = MakeText(heroPanel, "", 44, Color.white, TextAnchor.MiddleLeft);
+        Put(hpTitle.rectTransform, TopLeft, TopLeft, new Vector2(40f, -30f), new Vector2(760f, 60f));
+
+        var close = StellarButton.Create(heroPanel, font, "ЗАКРЫТЬ");
+        Put((RectTransform)close.transform, TopRight, TopRight, new Vector2(-40f, -30f), new Vector2(220f, 80f));
+        close.Clicked += CloseHeroPanel;
+
+        hpInfo = MakeText(heroPanel, "", 28, Grey, TextAnchor.UpperLeft);
+        Put(hpInfo.rectTransform, TopMid, TopMid, new Vector2(0f, -110f), new Vector2(980f, 360f));
+
+        for (int i = 0; i < heroButtons.Length; i++)
+        {
+            int act = i == 0 ? ActLevel
+                : i == 1 ? ActStar
+                : i < 2 + GameRules.SkillCount ? ActSkill + (i - 2)
+                : ActGear + (i - 2 - GameRules.SkillCount);
+
+            var b = StellarButton.Create(heroPanel, font, "");
+            heroButtons[i] = b;
+            Put((RectTransform)b.transform, TopMid, TopMid, new Vector2(0f, -500f - i * 115f), new Vector2(760f, 100f));
+            b.Clicked += () => HeroActionClicked?.Invoke(openHero, act);
+        }
+        heroPanel.gameObject.SetActive(false);
+    }
+
+    void OpenHero(int index)
+    {
+        openHero = index;
+        heroPanel.gameObject.SetActive(true);
+        if (state != null) SetState(state);
+    }
+
+    void CloseHeroPanel()
+    {
+        openHero = -1;
+        if (heroPanel != null) heroPanel.gameObject.SetActive(false);
+    }
+
+    void BuildHuntTab()
+    {
+        var t = MakeTab(TabHunt, "ОХОТА НА ТВАРЕЙ ПУСТОТЫ");
+
+        huntTitle = MakeText(t, "", 56, Fx.Red);
+        Put(huntTitle.rectTransform, TopMid, TopMid, new Vector2(0f, -160f), new Vector2(500f, 80f));
+
+        prevButton = StellarButton.Create(t, font, "<");
+        Put((RectTransform)prevButton.transform, TopMid, TopMid, new Vector2(-330f, -150f), new Vector2(120f, 100f));
+        prevButton.Clicked += () => StepHunt(-1);
+
+        nextButton = StellarButton.Create(t, font, ">");
+        Put((RectTransform)nextButton.transform, TopMid, TopMid, new Vector2(330f, -150f), new Vector2(120f, 100f));
+        nextButton.Clicked += () => StepHunt(1);
+
+        huntInfo = MakeText(t, "", 30, Grey, TextAnchor.UpperCenter);
+        Put(huntInfo.rectTransform, TopMid, TopMid, new Vector2(0f, -290f), new Vector2(1000f, 460f));
+
+        huntButton = StellarButton.Create(t, font, "");
+        huntButton.Tint = Fx.Red;
+        Put((RectTransform)huntButton.transform, TopMid, TopMid, new Vector2(0f, -780f), new Vector2(760f, 120f));
+        huntButton.Clicked += () => HuntClicked?.Invoke(HuntLevel);
+    }
+
+    void BuildNavBar()
+    {
+        var bar = Band("NavBar", false, NavH);
+        var mid = new Vector2(0.5f, 0.5f);
+        for (int i = 0; i < nav.Length; i++)
+        {
+            int index = i;
+            nav[i] = StellarButton.Create(bar, font, TabNames[i]);
+            nav[i].Label.fontSize = 24;
+            Put((RectTransform)nav[i].transform, new Vector2((i + 0.5f) / nav.Length, 0.5f), mid, Vector2.zero, new Vector2(164f, 110f));
+            nav[i].Clicked += () => ShowTab(index);
+        }
+    }
+
+    void StepHunt(int delta)
+    {
+        if (state == null) return;
+        HuntLevel += delta;
+        SetState(state);
+    }
+
+    void ShowTab(int index)
+    {
+        CloseHeroPanel();
+        tab = index;
+        for (int i = 0; i < tabs.Length; i++) tabs[i].gameObject.SetActive(i == tab);
+        RefreshNav();
+    }
+
+    void RefreshNav()
+    {
+        for (int i = 0; i < nav.Length; i++) nav[i].Tint = i == tab ? Fx.Cyan : Muted;
+        // Точка-уведомление, когда можно что-то строить
+        nav[TabBuildings].Label.text = canBuild ? "ЗДАНИЯ •" : "ЗДАНИЯ";
+    }
+
+    public void SetState(GameState s)
+    {
+        state = s;
+        building = s.buildIndex >= 0;
+
+        // Шапка
+        govText.text = "ГУБЕРНАТОР УР. " + s.govLevel;
+        brText.text = "БР " + GameRules.Fmt(s.battleRating) + " · ОПЫТ " + s.govXp + "/" + GameRules.GovXpNeed(s);
+        resText.text = "ЛОМ " + GameRules.Fmt(s.scrap) + "   ТОПЛИВО " + GameRules.Fmt(s.fuel);
+        goldText.text = "ЗОЛОТО " + s.gold + "   ОПЫТ " + GameRules.Fmt(s.heroXp);
+
+        // База
+        levelText.text = "УР. " + s.reactorLevel;
+        if (building)
+        {
+            int cost = GameRules.SpeedUpCost(s, GameRules.QBuild);
+            statusText.text = "Строится: " + GameRules.Names[s.buildIndex] + " · " +
+                              GameRules.Clock(GameRules.SecondsLeft(s, GameRules.QBuild));
+            baseButton.Label.text = "УСКОРИТЬ: " + cost + " ЗОЛ.";
+            baseButton.Interactable = s.gold >= cost;
+            baseButton.Pulse = false;
+        }
+        else
+        {
+            string why = GameRules.BlockReason(s, GameRules.Reactor);
+            statusText.text = s.reactorLevel >= GameRules.MaxLevel
+                ? "Реактор на максимуме"
+                : "Реактор → ур. " + (s.reactorLevel + 1) + ": " + BuildCost(s, GameRules.Reactor);
+            baseButton.Label.text = why ?? "УЛУЧШИТЬ РЕАКТОР";
+            baseButton.Interactable = why == null;
+            baseButton.Pulse = why == null;
+        }
+
+        UpdateEvent(s);
+
+        // Здания
+        canBuild = false;
+        for (int i = 0; i < buildingRows.Count; i++)
+        {
+            var r = buildingRows[i];
+            int level = GameRules.Level(s, i);
+            string why = GameRules.BlockReason(s, i);
+            if (why == null) canBuild = true;
+
+            r.title.text = GameRules.Names[i] + "  УР. " + level;
+            r.line1.text = GameRules.Effect(s, i);
+            r.line2.text = level >= GameRules.MaxLevel ? "" : "Цена: " + BuildCost(s, i);
+            QueueButton(r, s, GameRules.QBuild, s.buildIndex == i, why, level == 0 ? "ПОСТРОИТЬ" : "УЛУЧШИТЬ");
+        }
+
+        // Армия
+        int cap = GameRules.TroopCap(s);
+        if (cap == 0)
+        {
+            armyInfo.text = "Построй казарму во вкладке «Здания», чтобы обучать солдат";
+        }
+        else
+        {
+            int lazaret = GameRules.Level(s, GameRules.Infirmary);
+            string medic = lazaret == 0
+                ? "Лазарет не построен: потери безвозвратны"
+                : "Лазарет ур. " + lazaret + ": лечит " + GameRules.HealPerMin(s) + "/мин · раненых " +
+                  GameRules.WoundedTotal(s) + " / " + GameRules.WoundedCap(s);
+            armyInfo.text = "Солдаты: " + GameRules.TotalTroops(s) + " / " + cap +
+                            " · сила " + GameRules.Fmt(GameRules.TroopPower(s)) +
+                            "\n" + medic +
+                            "\nПотери: " + GameRules.LossPercent(s, true) + "% при победе, " +
+                            GameRules.LossPercent(s, false) + "% при поражении";
+        }
+        for (int i = 0; i < armyRows.Count; i++)
+        {
+            var r = armyRows[i];
+            int have = s.troopCounts[i];
+            int hurt = s.woundedCounts[i];
+            r.title.text = GameRules.TroopNames[i] + "  ·  " + have + (hurt > 0 ? "  (ранено " + hurt + ")" : "");
+            r.line1.text = "Сила " + GameRules.TroopPowerEach(i) + " · " + GameRules.TroopScrap(i) +
+                           " лома + " + GameRules.TroopFuel(i) + " топл. · " + GameRules.TroopSpeed(i) + " с";
+
+            if (s.trainCount > 0 && s.trainType == i)
+            {
+                int cost = GameRules.SpeedUpCost(s, GameRules.QTrain);
+                r.line2.text = "Обучается " + s.trainCount + " · " + GameRules.Clock(GameRules.SecondsLeft(s, GameRules.QTrain));
+                r.button.Label.text = "УСКОРИТЬ: " + cost + " ЗОЛ.";
+                r.button.Interactable = s.gold >= cost;
+            }
+            else if (s.trainCount > 0)
+            {
+                r.line2.text = "Занято: идёт обучение другого типа";
+                r.button.Label.text = "ЗАНЯТО";
+                r.button.Interactable = false;
+            }
+            else
+            {
+                int max = GameRules.MaxTrain(s, i);
+                r.line2.text = max > 0 ? "Можно обучить: " + max : "Нет места или ресурсов";
+                r.button.Label.text = max > 0 ? "ОБУЧИТЬ " + max : "НЕТ";
+                r.button.Interactable = max > 0;
+            }
+        }
+
+        // Наука
+        for (int i = 0; i < techRows.Count; i++)
+        {
+            var r = techRows[i];
+            int level = s.research[i];
+            r.title.text = GameRules.TechNames[i] + "  УР. " + level;
+            r.line1.text = GameRules.TechEffect(s, i);
+            r.line2.text = level >= GameRules.MaxTech
+                ? ""
+                : "Цена: " + Cost(GameRules.TechScrap(s, i), GameRules.TechFuel(s, i), GameRules.TechSeconds(s, i));
+            QueueButton(r, s, GameRules.QResearch, s.researchIndex == i, GameRules.TechBlock(s, i), "ИССЛЕДОВАТЬ");
+        }
+
+        // Герои
+        while (heroRows.Count < s.heroes.Count)
+        {
+            int index = heroRows.Count;
+            heroRows.Add(MakeRow(heroList, index, () => OpenHero(index)));
+        }
+        heroHeader.text = "НАНЯТО " + s.heroes.Count + " / " + GameRules.MaxHeroes + " · повторный герой даёт осколки";
+        for (int i = 0; i < s.heroes.Count; i++)
+        {
+            var h = s.heroes[i];
+            var r = heroRows[i];
+            bool maxStars = h.stars >= GameRules.MaxStars;
+
+            r.title.text = h.name + "  ·  ЗВЁЗДЫ " + h.stars + "/" + GameRules.MaxStars;
+            r.line1.text = h.rarity + " · ур. " + h.level + "/" + GameRules.HeroCap(s) +
+                           " · сила " + GameRules.Fmt(GameRules.HeroPower(h));
+            r.line2.text = maxStars ? "Звёзды максимальны" : "Осколки " + h.shards + "/" + GameRules.StarShards(h);
+            SetBtn(r.button, "ОТКРЫТЬ", true);
+        }
+        recruitButton.Label.text = "ПРИЗЫВ ГЕРОЯ: " + GameRules.RecruitGold + " ЗОЛ.";
+        recruitButton.Interactable = s.gold >= GameRules.RecruitGold;
+
+        // Охота
+        HuntLevel = Mathf.Clamp(HuntLevel, 1, s.monsterLevel);
+        int chance = Mathf.RoundToInt(GameRules.WinChance(s, HuntLevel) * 100f);
+        bool hasStamina = s.stamina >= GameRules.HuntStamina;
+        huntTitle.text = "ТВАРЬ УР. " + HuntLevel;
+        huntInfo.text =
+            "Сила врага: " + GameRules.Fmt(GameRules.MonsterPower(HuntLevel)) +
+            "\nСила отряда: " + GameRules.Fmt(GameRules.SquadPower(s)) +
+            "\nШанс победы: " + chance + "%" +
+            "\n\nНаграда: " + GameRules.RewardText(HuntLevel) +
+            "\n\nСолдаты: " + GameRules.TotalTroops(s) + " (потери " + GameRules.LossPercent(s, true) + "% / " +
+            GameRules.LossPercent(s, false) + "%)" +
+            "\nВыносливость: " + Mathf.FloorToInt(s.stamina) + "/" + GameRules.MaxStamina +
+            " (охота: " + GameRules.HuntStamina + ")";
+        prevButton.Interactable = HuntLevel > 1;
+        nextButton.Interactable = HuntLevel < s.monsterLevel;
+        huntButton.Label.text = hasStamina ? "ОХОТИТЬСЯ" : "НЕТ ВЫНОСЛИВОСТИ";
+        huntButton.Interactable = hasStamina;
+
+        // Окно героя, если открыто
+        if (openHero >= 0)
+        {
+            if (openHero < s.heroes.Count) RefreshHeroPanel(s);
+            else CloseHeroPanel();
+        }
+
+        RefreshNav();
+    }
+
+    void RefreshHeroPanel(GameState s)
+    {
+        var h = s.heroes[openHero];
+        int cap = GameRules.HeroCap(s);
+
+        hpTitle.text = h.name;
+        hpInfo.text =
+            h.rarity + " · ур. " + h.level + "/" + cap + " · сила " + GameRules.Fmt(GameRules.HeroPower(h)) +
+            "\nЗвёзды " + h.stars + "/" + GameRules.MaxStars + " · лимит реактора: " + GameRules.StarCap(s) +
+            " · осколки " + h.shards +
+            "\n" + GameRules.SkillEffect(h, 0) +
+            "\n" + GameRules.SkillEffect(h, 1) +
+            "\nСнаряжение: +5% силы за уровень каждого слота (лимит слота: " + GameRules.GearCap(h) + ")";
+
+        // Уровень героя (опыт)
+        int lcost = GameRules.HeroCost(h);
+        bool lcap = h.level >= cap;
+        bool lenough = s.heroXp >= lcost;
+        SetBtn(heroButtons[0],
+            lcap ? "ЛИМИТ: УЛУЧШИ РЕАКТОР"
+            : lenough ? "ПОВЫСИТЬ УР.: " + GameRules.Fmt(lcost) + " ОПЫТА"
+            : "НУЖНО ОПЫТА: " + GameRules.Fmt(lcost),
+            !lcap && lenough);
+
+        // Звезда (осколки)
+        int scost = GameRules.StarShards(h);
+        bool starMax = h.stars >= GameRules.MaxStars;
+        bool starLimit = !starMax && h.stars >= GameRules.StarCap(s);
+        if (starMax) SetBtn(heroButtons[1], "ЗВЁЗДЫ МАКСИМУМ", false);
+        else if (starLimit) SetBtn(heroButtons[1], "ЛИМИТ: УЛУЧШИ РЕАКТОР", false);
+        else SetBtn(heroButtons[1], "ЗВЕЗДА " + (h.stars + 1) + ": " + scost + " ОСКОЛКОВ", h.shards >= scost);
+
+        // Навыки (золото, потолок = звёзды)
+        for (int k = 0; k < GameRules.SkillCount; k++)
+        {
+            int lv = h.skills[k];
+            int sc = GameRules.SkillGold(h, k);
+            bool lim = lv >= h.stars;
+            SetBtn(heroButtons[2 + k],
+                lim ? GameRules.SkillNames[k] + ": ЛИМИТ ЗВЁЗД"
+                : GameRules.SkillNames[k] + " ур. " + (lv + 1) + ": " + sc + " ЗОЛ.",
+                !lim && s.gold >= sc);
+        }
+
+        // Снаряжение (лом и топливо, потолок = звёзды × 2)
+        for (int g = 0; g < GameRules.GearSlots; g++)
+        {
+            int lv = h.gear[g];
+            bool lim = lv >= GameRules.GearCap(h);
+            int sc = GameRules.GearScrap(lv);
+            int fc = GameRules.GearFuel(lv);
+            SetBtn(heroButtons[2 + GameRules.SkillCount + g],
+                lim ? GameRules.GearNames[g] + ": ЛИМИТ ЗВЁЗД"
+                : GameRules.GearNames[g] + " ур. " + (lv + 1) + ": " + GameRules.Fmt(sc) + " ЛОМА · " + GameRules.Fmt(fc) + " ТОПЛ.",
+                !lim && s.scrap >= sc && s.fuel >= fc);
+        }
+    }
+
+    static void SetBtn(StellarButton b, string text, bool on)
+    {
+        b.Label.text = text;
+        b.Interactable = on;
+    }
+
+    // Кнопка строки: запуск, а если строка сейчас в работе — ускорение за золото
+    static void QueueButton(Row r, GameState s, int queue, bool mine, string why, string action)
+    {
+        if (mine)
+        {
+            int cost = GameRules.SpeedUpCost(s, queue);
+            r.line2.text = "Нажми на таймер, чтобы ускорить";
+            r.button.Label.text = GameRules.Clock(GameRules.SecondsLeft(s, queue)) + " · " + cost + " ЗОЛ.";
+            r.button.Interactable = s.gold >= cost;
+        }
+        else
+        {
+            r.button.Label.text = why ?? action;
+            r.button.Interactable = why == null;
+        }
+    }
+
+    static string BuildCost(GameState s, int i) =>
+        Cost(GameRules.ScrapCost(s, i), GameRules.FuelCost(s, i), GameRules.BuildSeconds(s, i));
+
+    static string Cost(int scrap, int fuel, int seconds) =>
+        GameRules.Fmt(scrap) + " лома" + (fuel > 0 ? " + " + GameRules.Fmt(fuel) + " топл." : "") +
+        " · " + GameRules.Clock(seconds);
+
+    public void FloatText(string s, Color c) => StartCoroutine(FloatRoutine(s, c));
+
+    IEnumerator FloatRoutine(string s, Color c)
+    {
+        var t = MakeText(root, s, 54, c);
+        t.rectTransform.sizeDelta = new Vector2(1000f, 80f);
+        var start = new Vector2(0f, 100f);
+        for (float k = 0f; k < 1f; k += Time.deltaTime / 1.2f)
+        {
+            float eased = 1f - (1f - k) * (1f - k);
+            t.rectTransform.anchoredPosition = start + Vector2.up * 180f * eased;
+            t.color = new Color(c.r, c.g, c.b, 1f - k);
+            yield return null;
+        }
+        Destroy(t.gameObject);
+    }
+
+    // --- помощники ---
+
+    RectTransform MakeTab(int index, string title)
+    {
+        var rt = Fx.UI(TabNames[index], root);
+        Fx.Stretch(rt);
+        tabs[index] = rt;
+        if (index == TabBase) return rt;
+
+        rt.offsetMin = new Vector2(0f, NavH);
+        rt.offsetMax = new Vector2(0f, -TopH);
+        rt.gameObject.AddComponent<Image>().color = new Color(Fx.Panel.r, Fx.Panel.g, Fx.Panel.b, 0.92f);
+        var t = MakeText(rt, title, 44, Color.white, TextAnchor.MiddleLeft);
+        Put(t.rectTransform, TopLeft, TopLeft, new Vector2(40f, -30f), new Vector2(900f, 60f));
+        return rt;
+    }
+
+    RectTransform MakeList(RectTransform parent, float topOffset = 120f)
+    {
+        var list = Fx.UI("List", parent);
+        Fx.Stretch(list);
+        list.offsetMax = new Vector2(0f, -topOffset);
+        return list;
+    }
+
+    Row MakeRow(RectTransform list, int index, Action onClick)
+    {
+        var rt = Fx.UI("Row", list);
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -index * RowStep);
+        rt.sizeDelta = new Vector2(-80f, RowH);
+        rt.gameObject.AddComponent<Image>().color = Fx.Hex(0x1E2A3A);
+
+        var r = new Row();
+        r.title = MakeText(rt, "", 34, Color.white, TextAnchor.MiddleLeft);
+        Put(r.title.rectTransform, TopLeft, TopLeft, new Vector2(30f, -8f), new Vector2(640f, 44f));
+        r.line1 = MakeText(rt, "", 24, Grey, TextAnchor.MiddleLeft);
+        Put(r.line1.rectTransform, TopLeft, TopLeft, new Vector2(30f, -56f), new Vector2(640f, 34f));
+        r.line2 = MakeText(rt, "", 24, Fx.Amber, TextAnchor.MiddleLeft);
+        Put(r.line2.rectTransform, TopLeft, TopLeft, new Vector2(30f, -94f), new Vector2(640f, 34f));
+
+        r.button = StellarButton.Create(rt, font, "");
+        r.button.Label.fontSize = 24;
+        var side = new Vector2(1f, 0.5f);
+        Put((RectTransform)r.button.transform, side, side, new Vector2(-20f, 0f), new Vector2(300f, 100f));
+        r.button.Clicked += onClick;
+        return r;
+    }
+
+    RectTransform Band(string name, bool top, float height)
+    {
+        var rt = Fx.UI(name, root);
+        float y = top ? 1f : 0f;
+        rt.anchorMin = new Vector2(0f, y);
+        rt.anchorMax = new Vector2(1f, y);
+        rt.pivot = new Vector2(0.5f, y);
+        rt.anchoredPosition = Vector2.zero;
+        rt.sizeDelta = new Vector2(0f, height);
+        rt.gameObject.AddComponent<Image>().color = new Color(Fx.Panel.r, Fx.Panel.g, Fx.Panel.b, 0.85f);
+        return rt;
+    }
+
+    Text MakeText(Transform parent, string s, int size, Color c, TextAnchor align = TextAnchor.MiddleCenter)
+    {
+        var t = Fx.UI("Text", parent).gameObject.AddComponent<Text>();
+        t.font = font;
+        t.fontSize = size;
+        t.fontStyle = FontStyle.Bold;
+        t.color = c;
+        t.text = s;
+        t.alignment = align;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    static void Put(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+    {
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = pivot;
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+    }
+}
