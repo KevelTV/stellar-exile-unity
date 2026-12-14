@@ -9,8 +9,8 @@ using UnityEngine.EventSystems;
 public class MapCamera : MonoBehaviour
 {
     // --- Настройки: размер = половина высоты экрана в игровых единицах ---
-    public const float DefaultSize = 5.4f;   // стартовый масштаб
-    public const float MinSize = 3.6f;       // максимальное приближение
+    public const float DefaultSize = 4.8f;   // стартовый масштаб
+    public const float MinSize = 3.2f;       // максимальное приближение
     public const float MaxSize = 8.5f;       // максимальное отдаление: видна почти вся карта
     const float Friction = 4.5f;             // как быстро гаснет инерция (в секунду)
     const float PanLimit = 7.8f;             // как далеко от центра можно уехать

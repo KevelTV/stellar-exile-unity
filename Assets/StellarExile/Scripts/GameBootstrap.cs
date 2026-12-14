@@ -9,8 +9,8 @@ public class GameBootstrap : MonoBehaviour
     static readonly Vector3[] Spots =
     {
         new Vector3(0f, 2.5f, 0f),
-        ColonyCity.Pos(GameRules.Furnace) + new Vector3(0.3f, 2.1f, -0.1f),
-        ColonyCity.Pos(GameRules.Housing) + new Vector3(0f, 2.0f, 0f),
+        ColonyCity.Pos(GameRules.Furnace) + new Vector3(-0.44f, 2.5f, 0.31f),
+        ColonyCity.Pos(GameRules.Housing) + new Vector3(0f, 2.7f, 0f),
     };
 
     GameState state;

@@ -8,12 +8,10 @@ public static class ColonyGround
 {
     // --- Настройки ---
     const int DecorCount = 38;           // сколько декораций пытаемся расставить
-    const float DecorMinRadius = 3.4f;   // ближе к центру декор не ставим
-    const float KeepFromBuilding = 2.5f; // отступ декора от зданий
+    const float DecorMinRadius = 3.6f;   // ближе к центру декор не ставим
+    const float KeepFromBuilding = 2.9f; // отступ декора от зданий
     const float KeepFromRoad = 1.0f;     // отступ декора от дорог
     const float KeepFromDecor = 1.2f;    // отступ декора друг от друга
-
-    static readonly Color FrostColor = new Color(0.91f, 0.945f, 0.98f);
 
     // sites[0] — реактор в центре, дальше здания. mapRadius — радиус острова
     public static void Build(Transform parent, Vector3[] sites, float mapRadius)
@@ -21,13 +19,13 @@ public static class ColonyGround
         var root = new GameObject("Ground").transform;
         root.SetParent(parent, false);
 
-        var baseMat = Fx.Solid(Fx.Hex(0x2C3F5E));
-        var patchA = Fx.Solid(Fx.Hex(0x34496B));
-        var patchB = Fx.Solid(Fx.Hex(0x263754));
+        var baseMat = Fx.Solid(Fx.Hex(0x4D6B99));
+        var patchA = Fx.Solid(Fx.Hex(0x597AAB));
+        var patchB = Fx.Solid(Fx.Hex(0x425E8A));
         var rockMat = Fx.Solid(Fx.Hex(0x1B2538));
         var rockDark = Fx.Solid(Fx.Hex(0x131B2A));
-        var plazaMat = Fx.Solid(Fx.Hex(0x4A6490));
-        var roadMat = Fx.Solid(Fx.Hex(0x3C547C));
+        var plazaMat = Fx.Solid(Fx.Hex(0x7494C7));
+        var roadMat = Fx.Solid(Fx.Hex(0x5E80B3));
         var neonMat = Fx.Solid(Fx.Hex(0x23B7CC), false);
         var blobMat = Fx.Blob(0.4f);
 
@@ -47,7 +45,7 @@ public static class ColonyGround
         {
             float a = Rand(rnd, 0f, Mathf.PI * 2f);
             float r = Mathf.Sqrt((float)rnd.NextDouble()) * (mapRadius - 2f);
-            Disc(root, i % 2 == 0 ? patchA : patchB, Mathf.Cos(a) * r, Mathf.Sin(a) * r, Rand(rnd, 2.6f, 5f), 0.03f, 0.03f);
+            Disc(root, i % 2 == 0 ? patchA : patchB, Mathf.Cos(a) * r, Mathf.Sin(a) * r, Rand(rnd, 2.6f, 5f), 0.04f, 0.03f);
         }
 
         // Дороги от реактора к каждому зданию: полотно и неоновая полоса по центру
@@ -62,41 +60,31 @@ public static class ColonyGround
             Quaternion rot = Quaternion.LookRotation(dir);
 
             var road = Fx.Prim(PrimitiveType.Cube, root, roadMat, "Road");
-            road.localPosition = dir * (len * 0.5f) + new Vector3(0f, 0.0225f, 0f);
-            road.localScale = new Vector3(0.8f, 0.045f, len);
+            road.localPosition = dir * (len * 0.5f) + new Vector3(0f, 0.035f, 0f);
+            road.localScale = new Vector3(0.9f, 0.07f, len);
             road.localRotation = rot;
 
             var neon = Fx.Prim(PrimitiveType.Cube, root, neonMat, "RoadLine");
-            neon.localPosition = dir * (len * 0.5f) + new Vector3(0f, 0.047f, 0f);
-            neon.localScale = new Vector3(0.07f, 0.01f, len * 0.9f);
+            neon.localPosition = dir * (len * 0.5f) + new Vector3(0f, 0.08f, 0f);
+            neon.localScale = new Vector3(0.08f, 0.02f, len * 0.9f);
             neon.localRotation = rot;
 
             segments.Add(new[] { Vector3.zero, d });
         }
 
         // Площадки: большая в центре под реактором и по одной под каждым зданием
-        Disc(root, plazaMat, 0f, 0f, 4.4f, 0.06f, 0.03f);
+        Disc(root, plazaMat, 0f, 0f, 4.8f, 0.1f, 0.03f);
         for (int i = 1; i < sites.Length; i++)
-            Disc(root, plazaMat, sites[i].x, sites[i].z, 2.9f, 0.06f, 0.03f);
+            Disc(root, plazaMat, sites[i].x, sites[i].z, 3.6f, 0.1f, 0.03f);
 
-        var ring = Fx.Ring(root, new Color(0f, 0.85f, 1f, 0.3f), 1.9f, 0.05f, "PlazaRing");
+        var ring = Fx.Ring(root, new Color(0f, 0.85f, 1f, 0.3f), 2.2f, 0.05f, "PlazaRing");
         ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        ring.transform.localPosition = new Vector3(0f, 0.075f, 0f);
+        ring.transform.localPosition = new Vector3(0f, 0.115f, 0f);
 
-        // Декор: ищем свободные места, не задевая здания, дороги и друг друга
+        // Декор: ищем свободные места, не задевая здания, дороги и друг друга.
+        // Все модели декора делят один материал, поэтому после склейки это пара draw call'ов
         var placed = new List<Vector3>();
-        var crystalMats = new[]
-        {
-            Fx.Solid(Fx.Hex(0x2FD6EA)),
-            Fx.Solid(Fx.Hex(0x1FA5C8)),
-            Fx.Solid(Fx.Hex(0x8A6CFF)),
-        };
-        var rockMats = new[] { Fx.Solid(Fx.Hex(0x5F7396)), Fx.Solid(Fx.Hex(0x4D607F)) };
-        var frost = Fx.Solid(FrostColor);
-        var crateMats = new[] { Fx.Solid(Fx.Hex(0xC9784C)), Fx.Solid(Fx.Hex(0x7F9E5F)) };
-        var hullMat = Fx.Solid(Fx.Hex(0x7D90AD));
-        var warnMat = Fx.Solid(Fx.Hex(0xFFB02E));
-        var barrelMat = Fx.Solid(Fx.Hex(0xE8742B));
+        var decorMat = ModelLib.NewMaterial(0.6f);
         var glowMat = Fx.Glow(new Color(0.2f, 0.9f, 1f, 0.28f));
 
         int placedCount = 0;
@@ -109,12 +97,34 @@ public static class ColonyGround
 
             placed.Add(p);
             placedCount++;
+            float yaw = Rand(rnd, 0f, 360f);
             int kind = rnd.Next(100);
-            if (kind < 38) Crystals(root, rnd, p, crystalMats, blobMat, glowMat, placedCount % 2 == 0);
-            else if (kind < 66) Rock(root, rnd, p, rockMats, frost, blobMat);
-            else if (kind < 80) Crates(root, rnd, p, crateMats, warnMat, blobMat);
-            else if (kind < 92) HullChunk(root, rnd, p, hullMat, warnMat, blobMat);
-            else Barrels(root, rnd, p, barrelMat, blobMat);
+            if (kind < 38)
+            {
+                Place(root, "crystal_" + (char)('a' + rnd.Next(3)), p, yaw, Rand(rnd, 0.9f, 1.3f), decorMat);
+                Blob(root, blobMat, p + new Vector3(0.12f, 0f, -0.3f), 2.2f, 1.8f);
+                if (placedCount % 2 == 0) CrystalGlow(root, glowMat, p);
+            }
+            else if (kind < 66)
+            {
+                Place(root, rnd.Next(2) == 0 ? "rock_a" : "rock_b", p, yaw, Rand(rnd, 1.0f, 1.5f), decorMat);
+                Blob(root, blobMat, p + new Vector3(0.1f, 0f, -0.25f), 2.2f, 1.8f);
+            }
+            else if (kind < 80)
+            {
+                Place(root, "crates", p, yaw, 1f, decorMat);
+                Blob(root, blobMat, p + new Vector3(0.1f, 0f, -0.25f), 1.9f, 1.5f);
+            }
+            else if (kind < 92)
+            {
+                Place(root, "hull_chunk", p, yaw, 1f, decorMat);
+                Blob(root, blobMat, p + new Vector3(0.1f, 0f, -0.3f), 2.4f, 1.7f);
+            }
+            else
+            {
+                Place(root, "barrels", p, yaw, 1f, decorMat);
+                Blob(root, blobMat, p + new Vector3(0.1f, 0f, -0.2f), 1.5f, 1.2f);
+            }
         }
 
         // Склеиваем неподвижное: сотни объектов превращаются в несколько отрисовок
@@ -143,113 +153,30 @@ public static class ColonyGround
 
     // ---------------------------------------------------------------- декор
 
-    // Кристаллы: несколько граней-столбиков с алмазной верхушкой. Через один светятся
-    static void Crystals(Transform root, System.Random rnd, Vector3 p, Material[] mats, Material blob, Material glow, bool glows)
+    // Ставит модель из библиотеки на землю
+    static void Place(Transform root, string model, Vector3 pos, float yaw, float scale, Material mat)
     {
-        Blob(root, blob, p + new Vector3(0.1f, 0f, -0.25f), 1.9f, 1.5f);
-        int n = 3 + rnd.Next(3);
-        for (int i = 0; i < n; i++)
-        {
-            float h = Rand(rnd, 0.7f, 1.8f);
-            float w = Rand(rnd, 0.22f, 0.4f);
-            var pos = p + new Vector3(Rand(rnd, -0.45f, 0.45f), 0f, Rand(rnd, -0.45f, 0.45f));
-            var m = mats[rnd.Next(mats.Length)];
-            float yaw = Rand(rnd, 0f, 90f);
-
-            var spire = Fx.Prim(PrimitiveType.Cube, root, m, "Crystal");
-            spire.localPosition = pos + new Vector3(0f, h * 0.5f, 0f);
-            spire.localScale = new Vector3(w, h, w);
-            spire.localRotation = Quaternion.Euler(0f, yaw, 0f);
-
-            var tip = Fx.Prim(PrimitiveType.Cube, root, m, "CrystalTip");
-            tip.localPosition = pos + new Vector3(0f, h, 0f);
-            tip.localScale = Vector3.one * (w * 1.15f);
-            tip.localRotation = Quaternion.Euler(45f, yaw + 45f, 45f);
-        }
-        if (glows)
-        {
-            var g = Fx.Prim(PrimitiveType.Quad, root, glow, "CrystalGlow");
-            g.localPosition = p + new Vector3(0f, 0.9f, 0f);
-            g.localRotation = Quaternion.Euler(SceneRig.Pitch, SceneRig.Yaw, 0f);
-            g.localScale = Vector3.one * 2.6f;
-        }
+        var mesh = ModelLib.Get(model);
+        if (mesh == null) return;
+        var go = new GameObject(model);
+        go.transform.SetParent(root, false);
+        go.transform.localPosition = pos;
+        go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        go.transform.localScale = Vector3.one * scale;
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var mr = go.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = false;
     }
 
-    // Камень: приплюснутая глыба с шапкой инея, как сугроб на валуне
-    static void Rock(Transform root, System.Random rnd, Vector3 p, Material[] mats, Material frost, Material blob)
+    // Голубое свечение над кристаллами
+    static void CrystalGlow(Transform root, Material glow, Vector3 p)
     {
-        float w = Rand(rnd, 0.6f, 1.2f), d = Rand(rnd, 0.5f, 1.0f), h = Rand(rnd, 0.35f, 0.75f);
-        float yaw = Rand(rnd, 0f, 180f);
-        Blob(root, blob, p + new Vector3(0.08f, 0f, -0.2f), w * 2.1f, d * 1.9f);
-
-        var rock = Fx.Prim(PrimitiveType.Cube, root, mats[rnd.Next(mats.Length)], "Rock");
-        rock.localPosition = p + new Vector3(0f, h * 0.5f, 0f);
-        rock.localScale = new Vector3(w, h, d);
-        rock.localRotation = Quaternion.Euler(Rand(rnd, -6f, 6f), yaw, Rand(rnd, -6f, 6f));
-
-        var cap = Fx.Prim(PrimitiveType.Cube, root, frost, "Frost");
-        cap.localPosition = p + new Vector3(0f, h + 0.025f, 0f);
-        cap.localScale = new Vector3(w * 0.86f, 0.07f, d * 0.86f);
-        cap.localRotation = Quaternion.Euler(0f, yaw, 0f);
-    }
-
-    // Ящики: стопка из двух-трёх, с жёлтой полосой
-    static void Crates(Transform root, System.Random rnd, Vector3 p, Material[] mats, Material stripe, Material blob)
-    {
-        Blob(root, blob, p + new Vector3(0.1f, 0f, -0.25f), 1.7f, 1.4f);
-        float yaw = Rand(rnd, 0f, 90f);
-        int n = 2 + rnd.Next(2);
-        for (int i = 0; i < n; i++)
-        {
-            float s = Rand(rnd, 0.42f, 0.62f);
-            var pos = p + new Vector3(i == 0 ? 0f : Rand(rnd, -0.45f, 0.45f), 0f, i == 0 ? 0f : Rand(rnd, -0.4f, 0.4f));
-            var c = Fx.Prim(PrimitiveType.Cube, root, mats[rnd.Next(mats.Length)], "Crate");
-            c.localPosition = pos + new Vector3(0f, s * 0.5f, 0f);
-            c.localScale = Vector3.one * s;
-            c.localRotation = Quaternion.Euler(0f, yaw + i * 23f, 0f);
-
-            var band = Fx.Prim(PrimitiveType.Cube, root, stripe, "Stripe");
-            band.localPosition = pos + new Vector3(0f, s * 0.5f, 0f);
-            band.localScale = new Vector3(s * 1.02f, s * 0.14f, s * 1.02f);
-            band.localRotation = c.localRotation;
-        }
-    }
-
-    // Обломок обшивки ковчега: наклонённая плита с предупреждающей полосой и стойкой
-    static void HullChunk(Transform root, System.Random rnd, Vector3 p, Material hull, Material warn, Material blob)
-    {
-        Blob(root, blob, p + new Vector3(0.1f, 0f, -0.3f), 2.4f, 1.7f);
-        float yaw = Rand(rnd, 0f, 180f);
-        Quaternion tilt = Quaternion.Euler(Rand(rnd, -14f, 14f), yaw, Rand(rnd, -10f, 10f));
-
-        var plate = Fx.Prim(PrimitiveType.Cube, root, hull, "HullPlate");
-        plate.localPosition = p + new Vector3(0f, 0.38f, 0f);
-        plate.localScale = new Vector3(1.6f, 0.14f, 0.95f);
-        plate.localRotation = tilt;
-
-        var stripe = Fx.Prim(PrimitiveType.Cube, root, warn, "HullStripe");
-        stripe.localPosition = p + new Vector3(0f, 0.38f, 0f);
-        stripe.localScale = new Vector3(1.62f, 0.145f, 0.16f);
-        stripe.localRotation = tilt;
-
-        var strut = Fx.Prim(PrimitiveType.Cube, root, hull, "HullStrut");
-        strut.localPosition = p + new Vector3(0.45f, 0.2f, 0f);
-        strut.localScale = new Vector3(0.14f, 0.4f, 0.14f);
-        strut.localRotation = Quaternion.Euler(0f, yaw, 0f);
-    }
-
-    // Бочки с топливом
-    static void Barrels(Transform root, System.Random rnd, Vector3 p, Material barrel, Material blob)
-    {
-        Blob(root, blob, p + new Vector3(0.1f, 0f, -0.2f), 1.5f, 1.2f);
-        int n = 2 + rnd.Next(2);
-        for (int i = 0; i < n; i++)
-        {
-            var pos = p + new Vector3(Rand(rnd, -0.35f, 0.35f), 0f, Rand(rnd, -0.35f, 0.35f));
-            var b = Fx.Prim(PrimitiveType.Cylinder, root, barrel, "Barrel");
-            b.localPosition = pos + new Vector3(0f, 0.27f, 0f);
-            b.localScale = new Vector3(0.36f, 0.27f, 0.36f);
-        }
+        var g = Fx.Prim(PrimitiveType.Quad, root, glow, "CrystalGlow");
+        g.localPosition = p + new Vector3(0f, 0.9f, 0f);
+        g.localRotation = Quaternion.Euler(SceneRig.Pitch, SceneRig.Yaw, 0f);
+        g.localScale = Vector3.one * 3.2f;
     }
 
     // ---------------------------------------------------------------- примитивы
@@ -267,7 +194,7 @@ public static class ColonyGround
     static void Blob(Transform parent, Material m, Vector3 pos, float sx, float sz)
     {
         var t = Fx.Prim(PrimitiveType.Quad, parent, m, "Blob");
-        t.localPosition = new Vector3(pos.x, 0.085f, pos.z);
+        t.localPosition = new Vector3(pos.x, 0.12f, pos.z);
         t.localRotation = Quaternion.Euler(90f, 0f, 0f);
         t.localScale = new Vector3(sx, sz, 1f);
     }

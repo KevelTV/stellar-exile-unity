@@ -13,6 +13,9 @@ public static class SceneRig
     // Дистанция до центра сцены. Для ортографической камеры важна только как отступ
     public const float Distance = 30f;
 
+    // Сглаживание краёв (MSAA): 0, 2, 4 или 8. На слабых телефонах поставь 0 или 2
+    const int Antialiasing = 2;
+
     // Солнце нужно DayCycle: от него считается цвет времени суток
     public static Light SunLight;
 
@@ -21,8 +24,18 @@ public static class SceneRig
         cam.transform.rotation = Quaternion.Euler(Pitch, Yaw, 0f);
         cam.transform.position = -cam.transform.forward * Distance;
 
+        // Узкий диапазон глубины: даже 16-битный буфер на слабом телефоне различает слои земли.
+        // Карта лежит в 20–45 единицах от камеры, звёздный фон в 60
+        cam.nearClipPlane = 10f;
+        cam.farClipPlane = 90f;
+
         QualitySettings.shadows = ShadowQuality.Disable;
+        QualitySettings.antiAliasing = Antialiasing;
+
+        // Общие значения для шейдера моделей. Без них (ноль) окна и иней не светились бы
         Shader.SetGlobalColor("_StellarTint", Color.white);
+        Shader.SetGlobalFloat("_StellarGlow", 1f);
+        Shader.SetGlobalFloat("_StellarFrost", 1f);
 
         SetupSun();
         SetupAmbient();
