@@ -1,11 +1,18 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Панель выживания во вкладке «База»: воздух, энергия, рассудок, жители и одна подсказка
+// Показатели выживания на вкладке «База»: компактная карточка слева под шапкой
+// (воздух, энергия, рассудок), жители справа и одна подсказка под карточкой.
+// Всё прижато к краям, чтобы карта в центре оставалась свободной
 public class SurvivalView : MonoBehaviour
 {
-    Text[] lines;
-    VitalBars vitalBars;   // 0 — воздух, 1 — энергия, 2 — рассудок, 3 — жители, 4 — подсказка
+    const float TopH = 170f;                 // высота шапки HUD
+    const float PanelW = 430f, PanelH = 170f;
+    const float RowStep = 52f, RowStart = 34f;
+
+    Text[] rows = new Text[3];
+    Text residents, advice;
+    VitalBars bars;
 
     public static SurvivalView Create(Transform parent)
     {
@@ -13,58 +20,80 @@ public class SurvivalView : MonoBehaviour
         var rt = Fx.UI("Survival", parent);
         Fx.Stretch(rt);
         var view = rt.gameObject.AddComponent<SurvivalView>();
-        view.vitalBars = VitalBars.Create(rt);
-        float[] ys = { -370f, -425f, -480f, -535f, -590f };
-        int[] sizes = { 36, 28, 28, 24, 24 };
-        view.lines = new Text[ys.Length];
-        for (int i = 0; i < ys.Length; i++)
-            view.lines[i] = MakeLine(rt, font, sizes[i], ys[i]);
+
+        // Карточка с тремя строками
+        var panel = Fx.UI("Vitals", rt);
+        Anchor(panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -TopH - 70f), new Vector2(PanelW, PanelH));
+        var bg = panel.gameObject.AddComponent<Image>();
+        bg.color = new Color(0.03f, 0.06f, 0.11f, 0.62f);
+        bg.raycastTarget = false;
+
+        var ys = new float[3];
+        for (int i = 0; i < 3; i++)
+        {
+            ys[i] = RowStart + i * RowStep;
+            view.rows[i] = MakeText(panel, font, 26, TextAnchor.MiddleLeft);
+            Anchor(view.rows[i].rectTransform, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(16f, -ys[i]), new Vector2(250f, 44f));
+        }
+        view.bars = VitalBars.Create(panel, 270f, 140f, ys);
+
+        // Жители: справа под шапкой
+        view.residents = MakeText(rt, font, 26, TextAnchor.MiddleRight);
+        Anchor(view.residents.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -TopH - 70f), new Vector2(520f, 44f));
+
+        // Подсказка под карточкой, не шире левой половины экрана
+        view.advice = MakeText(rt, font, 24, TextAnchor.UpperLeft);
+        view.advice.horizontalOverflow = HorizontalWrapMode.Wrap;
+        Anchor(view.advice.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -TopH - 70f - PanelH - 10f), new Vector2(620f, 90f));
         return view;
     }
 
-    static Text MakeLine(RectTransform parent, Font font, int size, float y)
+    static Text MakeText(Transform parent, Font font, int size, TextAnchor align)
     {
-        var rt = Fx.UI("Line", parent);
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.anchoredPosition = new Vector2(0f, y);
-        rt.sizeDelta = new Vector2(1000f, 50f);
-
-        var t = rt.gameObject.AddComponent<Text>();
+        var t = Fx.UI("Text", parent).gameObject.AddComponent<Text>();
         t.font = font;
         t.fontSize = size;
         t.fontStyle = FontStyle.Bold;
-        t.alignment = TextAnchor.MiddleCenter;
+        t.alignment = align;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.raycastTarget = false;
         return t;
     }
 
+    static void Anchor(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+    {
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = pivot;
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+    }
+
     public void Set(GameState s, Vitals v)
     {
-        vitalBars.Apply(v);
-        lines[0].text = "Воздух " + Pct(v.Oxygen) + "  ·  " + LevelName(v.OxygenLevel);
-        lines[0].color = TintOf(v.OxygenLevel);
-
-        lines[1].text = "Энергия " + Pct(v.Energy) + "  ·  " + LevelName(v.EnergyLevel);
-        lines[1].color = TintOf(v.EnergyLevel);
-
-        lines[2].text = "Рассудок " + Pct(v.Sanity) + "  ·  " + LevelName(v.SanityLevel);
-        lines[2].color = TintOf(v.SanityLevel);
+        bars.Apply(v);
+        Row(rows[0], "ВОЗДУХ", v.Oxygen, v.OxygenLevel);
+        Row(rows[1], "ЭНЕРГИЯ", v.Energy, v.EnergyLevel);
+        Row(rows[2], "РАССУДОК", v.Sanity, v.SanityLevel);
 
         int perHour = Mathf.RoundToInt(s.residents * Residents.GoldPerResidentPerHour * Life.ProductionMult(s));
-        lines[3].text = "Жители " + s.residents + " / " + Residents.Cap(s) + "  ·  +" + perHour + " золота/ч";
-        lines[3].color = Fx.Cyan;
+        residents.text = "ЖИТЕЛИ " + s.residents + "/" + Residents.Cap(s) + "  ·  +" + perHour + " зол./ч";
+        residents.color = Fx.Cyan;
 
-        string advice = Advice(s, v);
-        lines[4].text = advice ?? "";
-        lines[4].color = v.OxygenLevel == VitalLevel.Critical ? Fx.Red : Fx.Amber;
+        string tip = Advice(s, v);
+        advice.text = tip ?? "";
+        advice.color = v.OxygenLevel == VitalLevel.Critical ? Fx.Red : Fx.Amber;
+    }
+
+    static void Row(Text t, string name, float value, VitalLevel level)
+    {
+        t.text = name + " " + Mathf.RoundToInt(value * 100f) + "%" + (level == VitalLevel.Critical ? " !" : "");
+        t.color = TintOf(level);
     }
 
     static string Advice(GameState s, Vitals v)
     {
-        if (GameRules.Level(s, GameRules.Furnace) <= 0) return "Построй генератор: без энергии воздух не восполняется";
+        if (GameRules.Level(s, GameRules.Furnace) <= 0) return "Построй печь: без неё воздух не восполняется";
         if (v.Energy < SurvivalState.EnergyCritical) return "Энергии мало: прокачай добычу топлива";
         if (v.OxygenLevel == VitalLevel.Critical) return "Воздух на исходе! Жители задыхаются";
         if (v.OxygenLevel == VitalLevel.Warning) return "Воздух падает: восстанови энергию";
@@ -72,11 +101,6 @@ public class SurvivalView : MonoBehaviour
         if (s.residents >= Residents.Cap(s)) return "Жильё полное: построй жилой блок";
         return null;
     }
-
-    static string Pct(float x) => Mathf.RoundToInt(x * 100f) + "%";
-
-    static string LevelName(VitalLevel l) =>
-        l == VitalLevel.Ok ? "норма" : l == VitalLevel.Warning ? "внимание" : "критично";
 
     static Color TintOf(VitalLevel l) =>
         l == VitalLevel.Ok ? Fx.Cyan : l == VitalLevel.Warning ? Fx.Amber : Fx.Red;

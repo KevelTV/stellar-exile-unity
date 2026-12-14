@@ -2,22 +2,41 @@ using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-// Колония: платформа с реактором в центре и 9 зданиями по кругу, каждое со своим силуэтом.
-// Состояния здания: площадка (уровень 0, можно построить), готово (растёт с уровнем),
-// стройка (леса, искры, полоска прогресса). Над зданием, которое можно улучшить, висит кристалл.
-// По кольцевой дороге ходят рабочие: чем больше жителей, тем их больше (до MaxWorkers).
-// Всё собрано из примитивов, свои модели можно подменить позже, не трогая логику слотов
+// Колония на большой карте: реактор в центре, 9 зданий разбросаны по острову и соединены дорогами.
+// Состояния здания: площадка (уровень 0), готово (растёт с уровнем), стройка (леса, искры,
+// полоска прогресса). Над зданием, которое можно улучшить, висит кристалл.
+// По дорогам ходят рабочие: чем больше жителей, тем их больше (до MaxWorkers).
+// Здания собраны из примитивов: позже каждое можно заменить своей моделью, не трогая слоты
 public class ColonyCity : MonoBehaviour
 {
-    // --- Настройки: двигай, чтобы подогнать вид ---
-    const float RingRadius = 2.35f;     // радиус кольца зданий
-    const float RoadRadius = 3.12f;     // радиус дороги, по которой ходят рабочие
-    const float StartAngle = 20f;       // с какого угла (градусы) расставляем здания
+    // --- Карта: меняй координаты, чтобы переставить здания (x, z). Индекс = номер здания в GameRules ---
+    public const float MapRadius = 9.6f;
+    const float ModelScale = 1.35f;   // размер зданий: крупно, чтобы читались на телефоне
+
+    static readonly Vector2[] Layout =
+    {
+        new Vector2(0f, 0f),        // 0 реактор
+        new Vector2(-5.4f, 0.6f),   // 1 свалка
+        new Vector2(2.4f, -3.6f),   // 2 топливный завод
+        new Vector2(5.4f, -1.2f),   // 3 казарма
+        new Vector2(-4.4f, 3.6f),   // 4 лагерь подготовки
+        new Vector2(-5.2f, -4.6f),  // 5 лаборатория
+        new Vector2(-0.6f, 4.6f),   // 6 лазарет
+        new Vector2(-2.6f, -2.2f),  // 7 печь
+        new Vector2(3.0f, 2.6f),    // 8 жилой блок
+        new Vector2(7.0f, 3.4f),    // 9 сигнальный маяк
+    };
+
+    // Рабочие
     const int MaxWorkers = 6;
-    const float WorkerSpeed = 0.32f;    // радиан в секунду
+    const float WorkerSpeed = 1.1f;     // единиц карты в секунду
+
+    // Рост здания по уровням
     const float MinGrow = 0.75f;        // высота здания 1 уровня относительно базовой
     const float MaxGrow = 1.6f;         // высота здания максимального уровня
-    const float GrowSmooth = 4f;        // плавность роста
+    const float GrowSmooth = 4f;
+
+    public static Vector3 Pos(int index) => new Vector3(Layout[index].x, 0f, Layout[index].y);
 
     // Событие: игрок тапнул по зданию. Параметр: индекс здания из GameRules
     public event Action<int> BuildingTapped;
@@ -35,6 +54,7 @@ public class ColonyCity : MonoBehaviour
         public Transform Arrow;         // кристалл «можно улучшить»
         public Transform Sparks;        // искры сварки на стройке
         public Transform Glow;          // свечение здания (реактор, лампа, огонь)
+        public Transform Blob;          // тень-клякса на земле
         public Transform BarBg, BarFill;
         public Transform[] Poles = new Transform[4];
         public Transform CrownA, CrownB;
@@ -48,19 +68,24 @@ public class ColonyCity : MonoBehaviour
         public float Phase;             // сдвиг пульсации, чтобы здания дышали не в такт
         public bool CanUpgrade;
 
-        public void OnPointerClick(PointerEventData e) => Clicked?.Invoke(Index);
+        public void OnPointerClick(PointerEventData e)
+        {
+            // Если касание было перетаскиванием карты, здание не открываем
+            if (MapCamera.SuppressTap) return;
+            Clicked?.Invoke(Index);
+        }
     }
 
-    // Рабочий на дороге
+    // Рабочий на дороге: ходит от реактора к зданию и обратно, потом выбирает другое
     class Worker
     {
         public Transform T;
-        public float Angle, Dir, Speed;
+        public int Target;
+        public float K, Dir, Side, Speed;
         public bool Active;
     }
 
     GameState state;
-    Camera cam;
     Quaternion camRot;
     Vector3 camRight;
     readonly Slot[] slots = new Slot[GameRules.BuildingCount];   // индекс 0 (реактор) пустой
@@ -68,53 +93,53 @@ public class ColonyCity : MonoBehaviour
     int workerTarget;
     Transform drone;
 
-    // Материалы: общие для всех зданий
-    Material hull, hullDark, hullLight, rust, olive, tank, red, glass, warn, fire, padMat;
+    // Материалы: общие для всех зданий, поэтому хорошо батчатся
+    Material hull, hullDark, hullLight, roof, rust, olive, tank, frost, red, glass, warn, fire, padMat, blobMat;
     Material windowMat, markerMat;
 
     public void Build(Camera camera)
     {
-        cam = camera;
-        camRot = cam.transform.rotation;
+        camRot = camera.transform.rotation;
         camRight = camRot * Vector3.right;
 
-        hull = Fx.Solid(Fx.Hex(0x5B6B80));
-        hullDark = Fx.Solid(Fx.Hex(0x2C3645));
-        hullLight = Fx.Solid(Fx.Hex(0x9FB4C4));
-        rust = Fx.Solid(Fx.Hex(0x8A5A3C));
-        olive = Fx.Solid(Fx.Hex(0x66784F));
-        tank = Fx.Solid(Fx.Hex(0x7A8794));
-        red = Fx.Solid(Fx.Hex(0xE53935), false);
+        hull = Fx.Solid(Fx.Hex(0x7C96B8));
+        hullDark = Fx.Solid(Fx.Hex(0x3D506E));
+        hullLight = Fx.Solid(Fx.Hex(0xC3D5E8));
+        roof = Fx.Solid(Fx.Hex(0x56477F));
+        rust = Fx.Solid(Fx.Hex(0xD0794B));
+        olive = Fx.Solid(Fx.Hex(0x86A765));
+        tank = Fx.Solid(Fx.Hex(0x9DB2C6));
+        frost = Fx.Solid(Fx.Hex(0xE8F1FB));
+        red = Fx.Solid(Fx.Hex(0xF0525A), false);
         glass = Fx.Solid(Fx.Cyan, false);
-        warn = Fx.Solid(Fx.Hex(0xFF9800));
-        fire = Fx.Solid(Fx.Hex(0xFF6D00), false);
-        padMat = Fx.Solid(Fx.Hex(0x1B2533));
+        warn = Fx.Solid(Fx.Hex(0xFFB02E));
+        fire = Fx.Solid(Fx.Hex(0xFF7A1A), false);
+        padMat = Fx.Solid(Fx.Hex(0x30435F));
+        blobMat = Fx.Blob(0.42f);
         windowMat = Fx.Solid(Fx.Amber, false);
         markerMat = Fx.Solid(Fx.Cyan, false);
 
-        // Платформа и колонна под реактором
-        var ground = Fx.Prim(PrimitiveType.Cylinder, transform, Fx.Solid(Fx.Hex(0x16202E)), "Platform");
-        ground.localScale = new Vector3(6.8f, 0.1f, 6.8f);
-        ground.localPosition = new Vector3(0f, -0.1f, 0f);
+        // Земля, дороги и декор строятся один раз
+        var sites = new Vector3[GameRules.BuildingCount];
+        for (int i = 0; i < sites.Length; i++) sites[i] = Pos(i);
+        ColonyGround.Build(transform, sites, MapRadius);
 
-        var pillar = Fx.Prim(PrimitiveType.Cylinder, transform, Fx.Solid(Fx.Hex(0x263850)), "Pillar");
-        pillar.localScale = new Vector3(0.35f, 0.8f, 0.35f);
-        pillar.localPosition = new Vector3(0f, 0.8f, 0f);
+        // Основание реактора: ступенчатый барабан с неоновым кольцом и колонна под светящимся ядром
+        Cyl(transform, hullDark, new Vector3(0f, 0.15f, 0f), 2.4f, 0.3f);
+        Cyl(transform, hull, new Vector3(0f, 0.5f, 0f), 1.8f, 0.4f);
+        Cyl(transform, glass, new Vector3(0f, 0.72f, 0f), 1.86f, 0.05f);
+        Cyl(transform, hull, new Vector3(0f, 1.3f, 0f), 0.5f, 1.2f);
+        var rb = Fx.Prim(PrimitiveType.Quad, transform, blobMat, "ReactorBlob");
+        rb.localPosition = new Vector3(0.25f, 0.085f, -0.45f);
+        rb.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        rb.localScale = new Vector3(3.6f, 3.2f, 1f);
 
-        // Светящаяся кольцевая дорога лежит на платформе
-        var road = Fx.Ring(transform, new Color(0f, 0.9f, 1f, 0.35f), RoadRadius, 0.05f, "Road");
-        road.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        road.transform.localPosition = new Vector3(0f, 0.02f, 0f);
-
-        // Здания по кругу. Индекс 0 — реактор, он висит в центре сам по себе
-        int n = GameRules.BuildingCount - 1;
-        for (int i = 1; i <= n; i++)
-            slots[i] = MakeSlot(i, StartAngle + (i - 1) * 360f / n);
-
+        // Здания
+        for (int i = 1; i < GameRules.BuildingCount; i++) slots[i] = MakeSlot(i);
         for (int i = 0; i < workers.Length; i++) workers[i] = MakeWorker(i);
 
         drone = Fx.Prim(PrimitiveType.Sphere, transform, Fx.Solid(Fx.Red, false), "Drone");
-        drone.localScale = Vector3.one * 0.16f;
+        drone.localScale = Vector3.one * 0.2f;
         var droneGlow = Fx.Prim(PrimitiveType.Quad, drone, Fx.Glow(new Color(Fx.Red.r, Fx.Red.g, Fx.Red.b, 0.6f)), "Glow");
         droneGlow.rotation = camRot;
         droneGlow.localScale = Vector3.one * 5f;
@@ -129,26 +154,26 @@ public class ColonyCity : MonoBehaviour
         workerTarget = Mathf.Clamp(Mathf.CeilToInt(s.residents / 3f), 0, MaxWorkers);
     }
 
-    // Точка над зданием для вспышки завершения стройки
+    // Точка над зданием для вспышки завершения стройки и наведения камеры
     public Vector3 PositionOf(int index)
     {
         if (index < 1 || index >= slots.Length) return transform.position + Vector3.up;
         var s = slots[index];
-        return s.transform.position + Vector3.up * (s.Height * s.Grow * 0.5f);
+        return s.transform.position + Vector3.up * (s.Height * s.Grow * ModelScale * 0.5f);
     }
 
     void OnSlotClicked(int index) => BuildingTapped?.Invoke(index);
 
     // ---------------------------------------------------------------- слоты
 
-    Slot MakeSlot(int index, float angleDeg)
+    Slot MakeSlot(int index)
     {
         var go = new GameObject("Slot_" + GameRules.Names[index]);
         go.transform.SetParent(transform, false);
-        float a = angleDeg * Mathf.Deg2Rad;
-        Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-        go.transform.localPosition = dir * RingRadius;
-        go.transform.localRotation = Quaternion.LookRotation(-dir);   // лицом к центру
+        Vector3 pos = Pos(index);
+        go.transform.localPosition = pos;
+        go.transform.localRotation = Quaternion.LookRotation(-pos.normalized);   // лицом к реактору
+        go.transform.localScale = Vector3.one * ModelScale;
 
         var s = go.AddComponent<Slot>();
         s.Index = index;
@@ -156,10 +181,15 @@ public class ColonyCity : MonoBehaviour
         s.Phase = index * 1.7f;
 
         // Площадка с мигающими угловыми маркерами. Видна всегда: на ней стоит здание или она ждёт стройки
-        Box(go.transform, padMat, new Vector3(0f, 0.03f, 0f), new Vector3(1.3f, 0.06f, 1.3f));
+        Box(go.transform, padMat, new Vector3(0f, 0.06f, 0f), new Vector3(1.3f, 0.06f, 1.3f));
         for (int sx = -1; sx <= 1; sx += 2)
             for (int sz = -1; sz <= 1; sz += 2)
-                Box(go.transform, markerMat, new Vector3(sx * 0.6f, 0.07f, sz * 0.6f), new Vector3(0.14f, 0.04f, 0.14f));
+                Box(go.transform, markerMat, new Vector3(sx * 0.6f, 0.1f, sz * 0.6f), new Vector3(0.14f, 0.04f, 0.14f));
+
+        // Тень-клякса лежит на земле (не поворачивается вместе со зданием)
+        s.Blob = Fx.Prim(PrimitiveType.Quad, transform, blobMat, "Blob");
+        s.Blob.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        s.Blob.gameObject.SetActive(false);
 
         s.Model = new GameObject("Model").transform;
         s.Model.SetParent(go.transform, false);
@@ -176,7 +206,7 @@ public class ColonyCity : MonoBehaviour
         s.Glow.localPosition = s.GlowOffset;
         s.Glow.localScale = Vector3.one * s.GlowSize;
 
-        // Леса: четыре стойки по углам и перекладины сверху
+        // Леса: четыре стойки по углам
         for (int i = 0; i < 4; i++)
         {
             s.Poles[i] = Box(go.transform, warn, Vector3.zero, new Vector3(0.05f, 1f, 0.05f), "Pole");
@@ -208,16 +238,16 @@ public class ColonyCity : MonoBehaviour
         s.CrownA.gameObject.SetActive(false);
         s.CrownB.gameObject.SetActive(false);
 
-        // Зона тапа: коробка по высоте здания
+        // Зона тапа: коробка по высоте здания (локальные размеры, масштаб применится сам)
         var col = go.AddComponent<BoxCollider>();
         col.center = new Vector3(0f, s.Height * 0.6f, 0f);
-        col.size = new Vector3(1.3f, s.Height * 1.2f + 0.4f, 1.3f);
+        col.size = new Vector3(1.4f, s.Height * 1.2f + 0.4f, 1.4f);
 
         s.Model.gameObject.SetActive(false);
         return s;
     }
 
-    // Собирает силуэт здания из примитивов и возвращает его высоту
+    // Собирает силуэт здания из примитивов и возвращает его высоту. Иней на крышах даёт мультяшный вид
     float BuildModel(Slot s, int index)
     {
         Transform m = s.Model;
@@ -225,7 +255,9 @@ public class ColonyCity : MonoBehaviour
         {
             case GameRules.Scrapyard:   // свалка: ящики и кран
                 Box(m, rust, new Vector3(-0.25f, 0.25f, -0.15f), new Vector3(0.5f, 0.5f, 0.5f));
+                Box(m, frost, new Vector3(-0.25f, 0.52f, -0.15f), new Vector3(0.44f, 0.06f, 0.44f));
                 Box(m, hullDark, new Vector3(0.2f, 0.18f, 0.2f), new Vector3(0.4f, 0.36f, 0.4f));
+                Box(m, frost, new Vector3(0.2f, 0.38f, 0.2f), new Vector3(0.34f, 0.05f, 0.34f));
                 Box(m, rust, new Vector3(-0.2f, 0.65f, -0.1f), new Vector3(0.35f, 0.3f, 0.35f)).localRotation = Quaternion.Euler(0f, 20f, 0f);
                 Box(m, warn, new Vector3(0.4f, 0.55f, -0.3f), new Vector3(0.08f, 1.1f, 0.08f));
                 Box(m, warn, new Vector3(0.1f, 1.05f, -0.3f), new Vector3(0.7f, 0.07f, 0.07f));
@@ -233,20 +265,25 @@ public class ColonyCity : MonoBehaviour
                 s.GlowColor = Fx.Amber; s.GlowOffset = new Vector3(0.4f, 0.05f, -0.3f); s.GlowSize = 0.9f;
                 return 1.1f;
 
-            case GameRules.Refinery:    // топливный завод: баки и трубы
+            case GameRules.Refinery:    // топливный завод: баки, трубы, окошко
                 Cyl(m, tank, new Vector3(-0.25f, 0.5f, 0f), 0.55f, 1f);
+                Cyl(m, frost, new Vector3(-0.25f, 1.02f, 0f), 0.5f, 0.06f);
                 Cyl(m, tank, new Vector3(0.3f, 0.4f, 0.15f), 0.5f, 0.8f);
+                Cyl(m, frost, new Vector3(0.3f, 0.82f, 0.15f), 0.46f, 0.06f);
                 Cyl(m, glass, new Vector3(-0.25f, 0.78f, 0f), 0.58f, 0.06f);
                 Box(m, hullDark, new Vector3(0.03f, 0.25f, 0.08f), new Vector3(0.5f, 0.1f, 0.1f));
                 Box(m, hullDark, new Vector3(0f, 0.12f, -0.35f), new Vector3(0.9f, 0.24f, 0.3f));
+                Box(m, windowMat, new Vector3(0f, 0.14f, -0.5f), new Vector3(0.5f, 0.08f, 0.02f));
                 s.GlowColor = Fx.Cyan; s.GlowOffset = new Vector3(-0.25f, 0.05f, 0f); s.GlowSize = 1.0f;
-                return 1.0f;
+                return 1.05f;
 
-            case GameRules.Barracks:    // казарма: длинный корпус и флаг
+            case GameRules.Barracks:    // казарма: длинный корпус, фиолетовая крыша, флаг
                 Box(m, hull, new Vector3(0f, 0.25f, 0f), new Vector3(1.15f, 0.5f, 0.7f));
-                Box(m, hullDark, new Vector3(0f, 0.53f, 0f), new Vector3(1.2f, 0.08f, 0.75f));
+                Box(m, roof, new Vector3(0f, 0.54f, 0f), new Vector3(1.25f, 0.1f, 0.8f));
+                Box(m, frost, new Vector3(0f, 0.61f, 0f), new Vector3(1.15f, 0.06f, 0.7f));
                 Box(m, red, new Vector3(0f, 0.3f, 0.355f), new Vector3(1.0f, 0.1f, 0.02f));
                 Box(m, hullDark, new Vector3(0.35f, 0.2f, 0.355f), new Vector3(0.22f, 0.35f, 0.02f));
+                Box(m, windowMat, new Vector3(-0.25f, 0.34f, 0.358f), new Vector3(0.22f, 0.12f, 0.02f));
                 Box(m, hullDark, new Vector3(-0.5f, 0.85f, -0.25f), new Vector3(0.04f, 0.6f, 0.04f));
                 Box(m, red, new Vector3(-0.4f, 1.05f, -0.25f), new Vector3(0.2f, 0.12f, 0.02f));
                 s.GlowColor = Fx.Red; s.GlowOffset = new Vector3(-0.5f, 0.0f, -0.25f); s.GlowSize = 0.7f;
@@ -261,7 +298,8 @@ public class ColonyCity : MonoBehaviour
 
             case GameRules.Lab:         // лаборатория: корпус и стеклянный купол
                 Box(m, hull, new Vector3(0f, 0.22f, 0f), new Vector3(0.95f, 0.44f, 0.95f));
-                Cyl(m, hullDark, new Vector3(0f, 0.46f, 0f), 0.85f, 0.06f);
+                Box(m, windowMat, new Vector3(0f, 0.2f, 0.48f), new Vector3(0.5f, 0.14f, 0.02f));
+                Cyl(m, roof, new Vector3(0f, 0.46f, 0f), 0.88f, 0.08f);
                 Ball(m, glass, new Vector3(0f, 0.5f, 0f), 0.75f);
                 Box(m, hullDark, new Vector3(0.38f, 0.6f, 0.38f), new Vector3(0.05f, 0.4f, 0.05f));
                 s.GlowColor = Fx.Cyan; s.GlowOffset = new Vector3(0f, -0.05f, 0f); s.GlowSize = 1.3f;
@@ -271,11 +309,12 @@ public class ColonyCity : MonoBehaviour
                 Box(m, hullLight, new Vector3(0f, 0.28f, 0f), new Vector3(1.0f, 0.56f, 0.9f));
                 Box(m, red, new Vector3(0f, 0.585f, 0f), new Vector3(0.5f, 0.04f, 0.14f));
                 Box(m, red, new Vector3(0f, 0.585f, 0f), new Vector3(0.14f, 0.04f, 0.5f));
+                Box(m, frost, new Vector3(0.36f, 0.6f, 0.3f), new Vector3(0.22f, 0.05f, 0.22f));
                 Box(m, glass, new Vector3(0f, 0.2f, 0.455f), new Vector3(0.3f, 0.3f, 0.02f));
                 s.GlowColor = Fx.Cyan; s.GlowOffset = new Vector3(0f, 0.05f, 0f); s.GlowSize = 0.9f;
                 return 0.6f;
 
-            case GameRules.Furnace:     // печь: тёмный корпус, огонь и труба
+            case GameRules.Furnace:     // печь: тёмный корпус, огонь и труба (горячая, без инея)
                 Box(m, hullDark, new Vector3(0f, 0.3f, 0f), new Vector3(0.95f, 0.6f, 0.85f));
                 Box(m, fire, new Vector3(0f, 0.25f, 0.43f), new Vector3(0.4f, 0.22f, 0.02f));
                 Cyl(m, hull, new Vector3(0.25f, 0.85f, -0.15f), 0.3f, 0.9f);
@@ -283,15 +322,16 @@ public class ColonyCity : MonoBehaviour
                 s.GlowColor = Fx.Hex(0xFF6D00); s.GlowOffset = new Vector3(0.25f, 0.1f, -0.15f); s.GlowSize = 1.1f;
                 return 1.35f;
 
-            case GameRules.Housing:     // жилой блок: ярусы с окнами
+            case GameRules.Housing:     // жилой блок: ярусы с тёплыми окнами и инеем на крыше
                 Box(m, hull, new Vector3(0f, 0.3f, 0f), new Vector3(1.0f, 0.6f, 0.9f));
                 Box(m, hullLight, new Vector3(0.05f, 0.8f, 0f), new Vector3(0.85f, 0.4f, 0.8f));
                 Box(m, hull, new Vector3(0.1f, 1.15f, 0f), new Vector3(0.6f, 0.3f, 0.7f));
+                Box(m, frost, new Vector3(0.1f, 1.33f, 0f), new Vector3(0.66f, 0.07f, 0.76f));
                 Box(m, windowMat, new Vector3(0f, 0.35f, 0.455f), new Vector3(0.7f, 0.12f, 0.02f));
                 Box(m, windowMat, new Vector3(0.05f, 0.85f, 0.405f), new Vector3(0.6f, 0.1f, 0.02f));
                 Box(m, windowMat, new Vector3(0.505f, 0.4f, 0f), new Vector3(0.02f, 0.12f, 0.6f));
                 s.GlowColor = Fx.Amber; s.GlowOffset = new Vector3(0.1f, 0.05f, 0f); s.GlowSize = 0.9f;
-                return 1.3f;
+                return 1.4f;
 
             default:                    // маяк: высокая башня с пульсирующей головой
                 Cyl(m, hullDark, new Vector3(0f, 0.1f, 0f), 0.8f, 0.2f);
@@ -303,11 +343,12 @@ public class ColonyCity : MonoBehaviour
         }
     }
 
-    // Палатка: два наклонных листа
+    // Палатка: два наклонных листа и иней на коньке
     void Tent(Transform parent, Vector3 center)
     {
         Box(parent, olive, center + new Vector3(-0.13f, 0.22f, 0f), new Vector3(0.45f, 0.04f, 0.6f)).localRotation = Quaternion.Euler(0f, 0f, 40f);
         Box(parent, olive, center + new Vector3(0.13f, 0.22f, 0f), new Vector3(0.45f, 0.04f, 0.6f)).localRotation = Quaternion.Euler(0f, 0f, -40f);
+        Box(parent, frost, center + new Vector3(0f, 0.4f, 0f), new Vector3(0.12f, 0.05f, 0.62f));
     }
 
     // ---------------------------------------------------------------- примитивы
@@ -344,19 +385,21 @@ public class ColonyCity : MonoBehaviour
         var root = new GameObject("Worker" + i).transform;
         root.SetParent(transform, false);
         var body = Fx.Prim(PrimitiveType.Capsule, root, Fx.Solid(Fx.Hex(0xFF8A3D)), "Body");
-        body.localPosition = new Vector3(0f, 0.15f, 0f);
-        body.localScale = new Vector3(0.13f, 0.12f, 0.13f);
+        body.localPosition = new Vector3(0f, 0.2f, 0f);
+        body.localScale = new Vector3(0.18f, 0.16f, 0.18f);
         var head = Fx.Prim(PrimitiveType.Sphere, root, Fx.Solid(Fx.Cyan, false), "Visor");
-        head.localPosition = new Vector3(0f, 0.31f, 0f);
-        head.localScale = Vector3.one * 0.1f;
+        head.localPosition = new Vector3(0f, 0.42f, 0f);
+        head.localScale = Vector3.one * 0.14f;
         root.gameObject.SetActive(false);
 
         return new Worker
         {
             T = root,
-            Angle = i * (Mathf.PI * 2f / MaxWorkers),
+            Target = 1 + i % (GameRules.BuildingCount - 1),
+            K = (i * 0.37f) % 1f,
             Dir = i % 2 == 0 ? 1f : -1f,
-            Speed = 0.8f + 0.1f * i
+            Side = (i % 2 == 0 ? 1f : -1f) * 0.18f,   // идут по разным краям дороги
+            Speed = WorkerSpeed * (0.85f + 0.06f * i)
         };
     }
 
@@ -373,13 +416,24 @@ public class ColonyCity : MonoBehaviour
             }
             if (!want) continue;
 
-            w.Angle += w.Dir * w.Speed * WorkerSpeed * dt;
-            float bob = Mathf.Abs(Mathf.Sin(Time.time * 6f + i)) * 0.03f;
-            w.T.localPosition = new Vector3(Mathf.Cos(w.Angle) * RoadRadius, 0.02f + bob, Mathf.Sin(w.Angle) * RoadRadius);
+            Vector3 site = Pos(w.Target);
+            float len = site.magnitude;
+            w.K += w.Dir * w.Speed * dt / Mathf.Max(len, 1f);
+            if (w.K >= 1f) { w.K = 1f; w.Dir = -1f; }
+            else if (w.K <= 0f)
+            {
+                // Вернулся к реактору: выбираем другое здание
+                w.K = 0f;
+                w.Dir = 1f;
+                w.Target = UnityEngine.Random.Range(1, GameRules.BuildingCount);
+            }
 
-            // Лицом по ходу движения: касательная к окружности
-            Vector3 tangent = new Vector3(-Mathf.Sin(w.Angle), 0f, Mathf.Cos(w.Angle)) * w.Dir;
-            w.T.localRotation = Quaternion.LookRotation(tangent);
+            Vector3 dir = site / len;
+            Vector3 side = new Vector3(-dir.z, 0f, dir.x) * w.Side;
+            float bob = Mathf.Abs(Mathf.Sin(Time.time * 7f + i)) * 0.04f;
+            Vector3 p = dir * (len * Mathf.Lerp(0.15f, 0.8f, w.K)) + side;   // от площадки до площадки
+            w.T.localPosition = new Vector3(p.x, 0.06f + bob, p.z);
+            w.T.localRotation = Quaternion.LookRotation(dir * w.Dir);
         }
     }
 
@@ -411,8 +465,9 @@ public class ColonyCity : MonoBehaviour
         }
         UpdateWorkers(dt);
 
-        float a = t * Mathf.PI * 2f / 10f;
-        drone.localPosition = new Vector3(Mathf.Cos(a) * 3f, 2.8f + Mathf.Sin(a * 3f) * 0.2f, Mathf.Sin(a) * 3f);
+        // Дрон кружит над всей картой
+        float a = t * Mathf.PI * 2f / 14f;
+        drone.localPosition = new Vector3(Mathf.Cos(a) * 5.5f, 3.2f + Mathf.Sin(a * 3f) * 0.2f, Mathf.Sin(a) * 5.5f);
     }
 
     void UpdateSlot(Slot s, int index, float progress, float dt, float t)
@@ -433,6 +488,16 @@ public class ColonyCity : MonoBehaviour
 
         float topY = s.Height * g;
         s.Top.localPosition = new Vector3(0f, topY, 0f);
+
+        // Тень-клякса: чем выше здание, тем длиннее и дальше падает
+        s.Blob.gameObject.SetActive(visible);
+        if (visible)
+        {
+            float k = 0.85f + 0.3f * g;
+            s.Blob.localScale = new Vector3(2.6f * k, 2.2f * k, 1f);
+            Vector3 off = new Vector3(0.12f, 0f, -0.42f) * (topY * ModelScale * 0.6f);
+            s.Blob.localPosition = Pos(index) + off + new Vector3(0f, 0.085f, 0f);
+        }
 
         // Свечение дышит; у здания без уровня выключено
         s.Glow.gameObject.SetActive(visible);
@@ -463,7 +528,7 @@ public class ColonyCity : MonoBehaviour
             // Заливка растёт слева направо в плоскости экрана
             const float full = 0.86f;
             s.BarFill.localScale = new Vector3(Mathf.Max(0.01f, full * progress), 0.06f, 0.04f);
-            // Направление «вправо по экрану» переводим в локальные оси здания: корень повёрнут к центру
+            // Направление «вправо по экрану» переводим в локальные оси здания: корень повёрнут к реактору
             Vector3 right = s.Top.InverseTransformDirection(camRight);
             s.BarFill.localPosition = new Vector3(0f, 0.7f, 0f) + right * (-full * 0.5f + full * progress * 0.5f);
         }

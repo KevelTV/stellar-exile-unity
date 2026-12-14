@@ -5,12 +5,12 @@ public class GameBootstrap : MonoBehaviour
 {
     const float AutoSaveInterval = 10f;
 
-    // Точки колонии: реактор, жилой блок и склад. Здесь горят лампы и идёт пар
+    // Точки колонии: реактор, труба печи и крыша жилого блока. Здесь горят лампы и идёт пар
     static readonly Vector3[] Spots =
     {
         new Vector3(0f, 2.5f, 0f),
-        new Vector3(-3.5f, 0f, -1f),
-        new Vector3(3f, 0f, 1f),
+        ColonyCity.Pos(GameRules.Furnace) + new Vector3(0.3f, 2.1f, -0.1f),
+        ColonyCity.Pos(GameRules.Housing) + new Vector3(0f, 2.0f, 0f),
     };
 
     GameState state;
@@ -21,6 +21,7 @@ public class GameBootstrap : MonoBehaviour
     BurstFx fx;
     BuildFx buildFx;
     CameraShake shake;
+    MapCamera map;
     Hud hud;
     SurvivalView view;
     BreathVignette breath;
@@ -41,15 +42,21 @@ public class GameBootstrap : MonoBehaviour
             ? Camera.main
             : new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
         cam.orthographic = true;
-        cam.orthographicSize = Mathf.Max(3.6f / cam.aspect, 4.5f);
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = Fx.Hex(0x05070D);
         SceneRig.Setup(cam);
         if (cam.GetComponent<PhysicsRaycaster>() == null) cam.gameObject.AddComponent<PhysicsRaycaster>();
         shake = cam.gameObject.AddComponent<CameraShake>();
 
+        // Карту можно двигать пальцем и приближать щипком
+        map = cam.gameObject.AddComponent<MapCamera>();
+        map.Init(cam, shake);
+
+        // Фон строим по самому дальнему масштабу, чтобы при отдалении по краям не было пустоты
+        cam.orthographicSize = MapCamera.MaxSize;
         backdrop = New<SpaceParallax>("Parallax");
         backdrop.Build(cam);
+        cam.orthographicSize = MapCamera.DefaultSize;
 
         city = New<ColonyCity>("City");
         city.Build(cam);
@@ -79,6 +86,7 @@ public class GameBootstrap : MonoBehaviour
         hud.HuntClicked += OnHunt;
         hud.ExpeditionClicked += OnExpedition;
         hud.WheelClicked += OnWheel;
+        map.DragStarted += hud.HideBuildingCard;
 
         // Панель выживания во вкладке «База» и дыхание экрана при нехватке воздуха
         var baseTab = hud.transform.Find("БАЗА");
@@ -89,8 +97,11 @@ public class GameBootstrap : MonoBehaviour
         // Тап по реактору чисто косметический
         reactor.Tapped += _ =>
         {
+            if (MapCamera.SuppressTap) return;
             fx.Burst(reactor.transform.position, 8);
             Haptics.Tick();
+            map.FocusOn(Vector3.zero);
+            hud.ShowBuildingCard(GameRules.Reactor);
         };
 
         CatchUp();
@@ -150,12 +161,12 @@ public class GameBootstrap : MonoBehaviour
         else if (gained >= 100f) hud.FloatText("ОФЛАЙН: +" + GameRules.Fmt(gained) + " ЛОМА", Fx.Amber);
     }
 
-    // Тап по зданию на базе: открываем вкладку зданий и показываем, что это и что оно даёт
+    // Тап по зданию: камера плавно подходит к нему, внизу открывается карточка с ценой и кнопкой
     void OnBuildingTapped(int index)
     {
         Haptics.Tick();
-        hud.OpenBuildings();
-        hud.FloatText(GameRules.Names[index] + " · УР. " + GameRules.Level(state, index) + " · " + GameRules.Effect(state, index), Fx.Cyan);
+        map.FocusOn(city.PositionOf(index));
+        hud.ShowBuildingCard(index);
     }
 
     void WarnLoss(int lost)
@@ -406,6 +417,7 @@ public class GameBootstrap : MonoBehaviour
         atmosphere.Apply(v);
         backdrop.Apply(v);
         DayCycle.ApplySun(SceneRig.SunLight);
+        SceneRig.ApplyDayTint();
     }
 
     void OnApplicationPause(bool paused)

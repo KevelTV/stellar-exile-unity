@@ -5,6 +5,7 @@ using UnityEngine;
 // Космический фон: звёздный параллакс, туманность, дрейфующие обломки ковчега и пульсирующая планета.
 // Всё создаётся один раз, дальше объекты только сдвигаются. Новые объекты не рождаются:
 // FxPool выдаёт те же, что уже созданы, и не даёт вырасти за лимит
+[DefaultExecutionOrder(100)]
 public class SpaceParallax : MonoBehaviour
 {
     // Один движущийся элемент фона: звезда или обломок
@@ -131,10 +132,12 @@ public class SpaceParallax : MonoBehaviour
         };
     }
 
-    void Update()
+    // Выполняется после MapCamera: фон едет вместе с камерой и не отстаёт на кадр
+    void LateUpdate()
     {
         if (cam == null) return;
         time += Time.deltaTime;
+        transform.position = cam.transform.position + cam.transform.forward * BackdropDistance;
         Vector2 off = CameraOffset();
 
         MoveSet(stars, off, cfg.StarDrift, 0.5f);

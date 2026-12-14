@@ -27,6 +27,7 @@ Shader "Stellar/VertexColor"
             float4 _MainTex_ST;
             fixed4 _Color;
             float _Shade;
+            fixed4 _StellarTint;   // общий цвет времени суток: задаёт SceneRig, днём белый
 
             struct appdata
             {
@@ -48,11 +49,17 @@ Shader "Stellar/VertexColor"
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
-                // Фиксированный "свет" сверху-спереди: грани зданий получают разную яркость
+                // Мультяшное освещение без настоящих теней: свет сверху-сзади, грани получают
+                // три полутона. Тень не чёрная, а холодная синяя, как в Whiteout Survival
                 float3 n = UnityObjectToWorldNormal(v.normal);
-                float ndl = saturate(dot(n, normalize(float3(-0.3, 0.8, -0.6))));
+                float3 wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+                float ndl = dot(n, normalize(float3(-0.15, 0.8, 0.55)));
+                float lit = smoothstep(-0.35, 0.55, ndl);
+                float3 toon = lerp(float3(0.42, 0.48, 0.70), float3(1.08, 1.06, 1.0), lit);
+                // Чем ближе к земле, тем темнее: даёт объём вместо теней
+                float ao = lerp(0.72, 1.0, saturate(wp.y * 0.8 + 0.3));
                 o.color = v.color * _Color;
-                o.color.rgb *= lerp(1.0, lerp(0.3, 1.0, ndl), _Shade);
+                o.color.rgb *= lerp(float3(1, 1, 1), toon * ao * _StellarTint.rgb, _Shade);
                 return o;
             }
 

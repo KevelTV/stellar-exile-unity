@@ -34,6 +34,19 @@ public static class Fx
         return m;
     }
 
+    // Мягкая тёмная клякса на земле: дешёвая «тень» под зданием, рисуется после земли
+    public static Material Blob(float alpha)
+    {
+        var m = NewMat(new Color(0.02f, 0.03f, 0.09f, alpha));
+        m.mainTexture = SoftCircle;
+        m.SetFloat("_Shade", 0f);
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.renderQueue = 2450;
+        return m;
+    }
+
     // Аддитивное свечение; soft = мягкий круг (для частиц и ореолов), иначе ровная заливка (для линий)
     public static Material Glow(Color c, bool soft = true)
     {

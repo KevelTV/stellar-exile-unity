@@ -30,6 +30,8 @@ public class Hud : MonoBehaviour
     static readonly Vector2 TopMid = new Vector2(0.5f, 1f);
     static readonly Vector2 TopRight = new Vector2(1f, 1f);
     static readonly Vector2 BottomMid = new Vector2(0.5f, 0f);
+    static readonly Vector2 BottomLeft = new Vector2(0f, 0f);
+    static readonly Vector2 BottomRight = new Vector2(1f, 0f);
 
     readonly RectTransform[] tabs = new RectTransform[6];
     readonly StellarButton[] nav = new StellarButton[6];
@@ -42,9 +44,14 @@ public class Hud : MonoBehaviour
 
     RectTransform root, heroList, heroPanel;
     Font font;
-    Text govText, brText, resText, goldText, levelText, statusText, eventText, armyInfo, huntTitle, huntInfo;
+    Text govText, brText, resText, goldText, statusText, eventText, armyInfo, huntTitle, huntInfo;
     Text heroHeader, hpTitle, hpInfo, missionText, expeditionLogText;
     StellarButton baseButton, wheelButton, recruitButton, huntButton, prevButton, nextButton, expeditionButton;
+    // Карточка здания: открывается тапом по зданию на карте
+    RectTransform card, baseBottom;
+    Text cardTitle, cardInfo, cardCost;
+    StellarButton cardButton, cardClose;
+    int cardIndex = -1;
     GameState state;
     ResourceFly resourceFly;
     bool hasResourceSnapshot;
@@ -74,6 +81,7 @@ public class Hud : MonoBehaviour
 
         BuildBaseTab();
         BuildEventWidgets();
+        BuildBuildingCard();
         BuildBuildingsTab();
         BuildArmyTab();
         BuildTechTab();
@@ -105,22 +113,31 @@ public class Hud : MonoBehaviour
 
     void BuildBaseTab()
     {
-        // Без фона: 3D-город виден насквозь и реактор остаётся кликабельным
+        // Без фона: карта видна насквозь, её можно двигать пальцем
         var t = MakeTab(TabBase, null);
 
-        var colony = MakeText(t, "КОЛОНИЯ «ОВЕРЛОРД»", 34, Fx.Cyan);
-        Put(colony.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 30f), new Vector2(900f, 50f));
-        levelText = MakeText(t, "", 72, Color.white);
-        Put(levelText.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 90f), new Vector2(900f, 90f));
-        missionText = MakeText(t, "", 25, Fx.Amber);
-        Put(missionText.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 185f), new Vector2(980f, 90f));
+        // Статус стройки или реактора: одна строка по центру под шапкой
+        statusText = MakeText(t, "", 26, Grey);
+        Put(statusText.rectTransform, TopMid, TopMid, new Vector2(0f, -TopH - 12f), new Vector2(1000f, 44f));
 
-        statusText = MakeText(t, "", 28, Grey);
-        Put(statusText.rectTransform, BottomMid, BottomMid, new Vector2(0f, NavH + 180f), new Vector2(1000f, 50f));
+        // Нижняя группа: задание, событие и кнопка реактора. Прячется, пока открыта карточка здания
+        baseBottom = Fx.UI("BaseBottom", t);
+        Fx.Stretch(baseBottom);
 
-        // Одна кнопка: улучшить реактор, а во время стройки — ускорить
-        baseButton = StellarButton.Create(t, font, "");
-        Put((RectTransform)baseButton.transform, BottomMid, BottomMid, new Vector2(0f, NavH + 40f), new Vector2(760f, 120f));
+        // Задание слева, как полоса квестов в Whiteout Survival
+        var quest = Fx.UI("Quest", baseBottom);
+        Put(quest, BottomLeft, BottomLeft, new Vector2(24f, NavH + 16f), new Vector2(660f, 96f));
+        var questBg = quest.gameObject.AddComponent<Image>();
+        questBg.color = new Color(0.03f, 0.06f, 0.11f, 0.65f);
+        questBg.raycastTarget = false;
+        missionText = MakeText(quest, "", 24, Fx.Amber, TextAnchor.MiddleLeft);
+        missionText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        Fx.Stretch(missionText.rectTransform, 14f);
+
+        // Одна кнопка справа: улучшить реактор, а во время стройки ускорить
+        baseButton = StellarButton.Create(baseBottom, font, "");
+        baseButton.Label.fontSize = 24;
+        Put((RectTransform)baseButton.transform, BottomRight, BottomRight, new Vector2(-24f, NavH + 16f), new Vector2(340f, 96f));
         baseButton.Clicked += () =>
         {
             if (building) SpeedUpClicked?.Invoke(GameRules.QBuild);
@@ -130,14 +147,92 @@ public class Hud : MonoBehaviour
 
     void BuildEventWidgets()
     {
-        var t = tabs[TabBase];
-        eventText = MakeText(t, "", 26, Fx.Amber);
-        Put(eventText.rectTransform, BottomMid, BottomMid, new Vector2(0f, NavH + 370f), new Vector2(1000f, 80f));
+        eventText = MakeText(baseBottom, "", 22, Fx.Amber, TextAnchor.MiddleLeft);
+        Put(eventText.rectTransform, BottomLeft, BottomLeft, new Vector2(24f, NavH + 120f), new Vector2(660f, 64f));
 
-        wheelButton = StellarButton.Create(t, font, "КОЛЕСО СИНГУЛЯРНОСТИ: КРУТИТЬ!");
+        wheelButton = StellarButton.Create(baseBottom, font, "КОЛЕСО: КРУТИТЬ!");
         wheelButton.Tint = Fx.Amber;
-        Put((RectTransform)wheelButton.transform, BottomMid, BottomMid, new Vector2(0f, NavH + 250f), new Vector2(760f, 100f));
+        wheelButton.Label.fontSize = 24;
+        Put((RectTransform)wheelButton.transform, BottomRight, BottomRight, new Vector2(-24f, NavH + 124f), new Vector2(340f, 90f));
         wheelButton.Clicked += () => WheelClicked?.Invoke();
+    }
+
+    // Карточка здания над нижней панелью: название, эффект, цена и кнопка
+    void BuildBuildingCard()
+    {
+        card = Fx.UI("BuildingCard", tabs[TabBase]);
+        Put(card, BottomMid, BottomMid, new Vector2(0f, NavH + 16f), new Vector2(1000f, 330f));
+        var bg = card.gameObject.AddComponent<Image>();
+        bg.color = new Color(0.04f, 0.08f, 0.14f, 0.94f);
+        var line = card.gameObject.AddComponent<Outline>();
+        line.effectColor = new Color(Fx.Cyan.r, Fx.Cyan.g, Fx.Cyan.b, 0.6f);
+        line.effectDistance = new Vector2(3f, -3f);
+
+        cardTitle = MakeText(card, "", 40, Color.white, TextAnchor.MiddleLeft);
+        Put(cardTitle.rectTransform, TopLeft, TopLeft, new Vector2(28f, -18f), new Vector2(800f, 56f));
+        cardInfo = MakeText(card, "", 26, Grey, TextAnchor.MiddleLeft);
+        Put(cardInfo.rectTransform, TopLeft, TopLeft, new Vector2(28f, -82f), new Vector2(940f, 44f));
+        cardCost = MakeText(card, "", 26, Fx.Amber, TextAnchor.MiddleLeft);
+        Put(cardCost.rectTransform, TopLeft, TopLeft, new Vector2(28f, -128f), new Vector2(940f, 44f));
+
+        cardButton = StellarButton.Create(card, font, "");
+        Put((RectTransform)cardButton.transform, BottomMid, BottomMid, new Vector2(0f, 24f), new Vector2(920f, 100f));
+        cardButton.Clicked += () =>
+        {
+            if (cardIndex < 0 || state == null) return;
+            if (state.buildIndex == cardIndex) SpeedUpClicked?.Invoke(GameRules.QBuild);
+            else UpgradeClicked?.Invoke(cardIndex);
+        };
+
+        cardClose = StellarButton.Create(card, font, "X");
+        cardClose.Tint = Muted;
+        Put((RectTransform)cardClose.transform, TopRight, TopRight, new Vector2(-16f, -16f), new Vector2(72f, 72f));
+        cardClose.Clicked += HideBuildingCard;
+
+        card.gameObject.SetActive(false);
+    }
+
+    // Показать карточку здания (0 — реактор). Нижняя группа кнопок на это время прячется
+    public void ShowBuildingCard(int index)
+    {
+        if (state == null || tab != TabBase) return;
+        cardIndex = index;
+        card.gameObject.SetActive(true);
+        baseBottom.gameObject.SetActive(false);
+        RefreshCard();
+    }
+
+    public void HideBuildingCard()
+    {
+        if (cardIndex < 0) return;
+        cardIndex = -1;
+        card.gameObject.SetActive(false);
+        baseBottom.gameObject.SetActive(true);
+    }
+
+    void RefreshCard()
+    {
+        var s = state;
+        int i = cardIndex;
+        int level = GameRules.Level(s, i);
+        cardTitle.text = GameRules.Names[i] + "  УР. " + level;
+        cardInfo.text = GameRules.Effect(s, i);
+
+        if (s.buildIndex == i)
+        {
+            int cost = GameRules.SpeedUpCost(s, GameRules.QBuild);
+            cardCost.text = "Строится · осталось " + GameRules.Clock(GameRules.SecondsLeft(s, GameRules.QBuild));
+            cardButton.Label.text = "УСКОРИТЬ: " + cost + " ЗОЛ.";
+            cardButton.Interactable = s.gold >= cost;
+            cardButton.Pulse = false;
+            return;
+        }
+
+        string why = GameRules.BlockReason(s, i);
+        cardCost.text = level >= GameRules.MaxLevel ? "Максимальный уровень" : "Цена: " + BuildCost(s, i);
+        cardButton.Label.text = why ?? (level == 0 ? "ПОСТРОИТЬ" : "УЛУЧШИТЬ");
+        cardButton.Interactable = why == null;
+        cardButton.Pulse = why == null;
     }
 
     void UpdateEvent(GameState s)
@@ -312,11 +407,9 @@ public class Hud : MonoBehaviour
         SetState(state);
     }
 
-    // Открывает вкладку зданий (тап по зданию на базе)
-    public void OpenBuildings() => ShowTab(TabBuildings);
-
     void ShowTab(int index)
     {
+        if (index != TabBase) HideBuildingCard();
         CloseHeroPanel();
         tab = index;
         for (int i = 0; i < tabs.Length; i++) tabs[i].gameObject.SetActive(i == tab);
@@ -360,7 +453,6 @@ public class Hud : MonoBehaviour
         goldText.text = "ЗОЛОТО " + s.gold + "   ОПЫТ " + GameRules.Fmt(s.heroXp);
 
         // База
-        levelText.text = "УР. " + s.reactorLevel;
         missionText.text = s.storyStep switch
         {
             0 => "ГЛАВА I · ПАДЕНИЕ\nПострой печь — колония замерзает",
@@ -391,6 +483,7 @@ public class Hud : MonoBehaviour
         }
 
         UpdateEvent(s);
+        if (cardIndex >= 0) RefreshCard();
 
         // Здания
         canBuild = false;
@@ -637,6 +730,9 @@ public class Hud : MonoBehaviour
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out end))
             return;
 
+        // Подпись шириной ~420: центр держим подальше от краёв, чтобы не обрезалась
+        float limit = Mathf.Max(0f, root.rect.width * 0.5f - 230f);
+        end.x = Mathf.Clamp(end.x, -limit, limit);
         start = end + Vector2.down * 90f;
         resourceFly.Play(label, color, start, end);
     }
@@ -645,10 +741,16 @@ public class Hud : MonoBehaviour
 
     IEnumerator FloatRoutine(string s, Color c)
     {
-        var t = MakeText(root, s, 54, c);
-        t.rectTransform.sizeDelta = new Vector2(1000f, 80f);
+        // Длинная подпись переносится на вторую строку и не вылезает за экран
+        var t = MakeText(root, s, 42, c);
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.rectTransform.sizeDelta = new Vector2(Mathf.Min(900f, root.rect.width - 60f), 140f);
+        var outline = t.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        outline.effectDistance = new Vector2(2f, -2f);
+
         var start = new Vector2(0f, 100f);
-        for (float k = 0f; k < 1f; k += Time.deltaTime / 1.2f)
+        for (float k = 0f; k < 1f; k += Time.deltaTime / 1.4f)
         {
             float eased = 1f - (1f - k) * (1f - k);
             t.rectTransform.anchoredPosition = start + Vector2.up * 180f * eased;

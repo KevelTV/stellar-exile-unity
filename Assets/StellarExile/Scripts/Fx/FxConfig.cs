@@ -12,9 +12,9 @@ public class FxConfig : ScriptableObject
 
     [Header("Звёздный параллакс")]
     [Tooltip("Количество звёзд по слоям: дальний, средний, ближний")]
-    public int FarStars = 120;
-    public int MidStars = 60;
-    public int NearStars = 20;
+    public int FarStars = 260;
+    public int MidStars = 130;
+    public int NearStars = 40;
     [Tooltip("Доля сдвига камеры, которую повторяет слой: 0 — стоит, 1 — как ближний план")]
     public float FarFactor = 0.1f;
     public float MidFactor = 0.3f;
@@ -42,9 +42,9 @@ public class FxConfig : ScriptableObject
     public float DebrisFactor = 0.2f;
 
     [Header("Планета")]
-    public float PlanetRadius = 3f;
+    public float PlanetRadius = 2.2f;
     [Tooltip("Положение планеты в координатах фона. Если мешает HUD, сдвинь")]
-    public Vector2 PlanetPosition = new Vector2(2.6f, 3.2f);
+    public Vector2 PlanetPosition = new Vector2(1.7f, 3.6f);
     [Tooltip("Скорость дыхания, радиан в секунду")]
     public float PulseSpeed = 1.2f;
     [Tooltip("Размах дыхания: 0.08 означает ±8% к размеру")]

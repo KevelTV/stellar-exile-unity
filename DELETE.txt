@@ -1,0 +1,6 @@
+Удалить из репозитория (вместе с одноимёнными .meta):
+Assets/StellarExile/Scripts/GameRules.cs.bak
+Assets/StellarExile/Scripts/patch.py
+Assets/StellarExile/Scripts/SpaceBackdrop.cs
+Assets/StellarExile/Scripts/Scene/Models.cs
+Assets/StellarExile/Resources/StellarLit.shader   (если вы ставили прошлый архив)
