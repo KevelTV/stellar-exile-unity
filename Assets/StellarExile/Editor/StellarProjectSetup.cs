@@ -14,5 +14,7 @@ static class StellarProjectSetup
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
         // Иначе Unity вырежет MeshRenderer, BoxCollider и т.п., и CreatePrimitive сломается
         PlayerSettings.stripEngineCode = false;
+        // Нужен для проверки и скачивания обновлений игры (AppUpdater)
+        PlayerSettings.Android.forceInternetPermission = true;
     }
 }

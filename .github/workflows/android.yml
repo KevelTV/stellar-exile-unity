@@ -2,8 +2,16 @@ name: Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Обязательное обновление: старые версии не смогут играть, пока не обновятся"
+        type: boolean
+        default: false
   push:
     branches: [main]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,6 +28,20 @@ jobs:
           key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-Android-
 
+      - name: Версия
+        id: ver
+        run: |
+          echo "code=$((100 + ${{ github.run_number }}))" >> "$GITHUB_OUTPUT"
+          echo "name=0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Проверка ключа подписи
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::Нет ключа подписи ANDROID_KEYSTORE_BASE64"
+          fi
+
       - uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -29,12 +51,56 @@ jobs:
           targetPlatform: Android
           buildName: StellarExile
           versioning: Custom
-          version: 0.1.0
-          androidVersionCode: 1
+          version: ${{ steps.ver.outputs.name }}
+          androidVersionCode: ${{ steps.ver.outputs.code }}
           androidExportType: androidPackage
+          androidKeystoreName: stellar.keystore
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
           allowDirtyBuild: true
 
       - uses: actions/upload-artifact@v4
         with:
           name: StellarExile-apk
           path: build/Android
+
+      - name: Описание обновления
+        run: |
+          cd build/Android
+          cp StellarExile.apk stellar.apk
+          MIN=0
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then MIN=${{ steps.ver.outputs.code }}; fi
+          jq -n \
+            --argjson code ${{ steps.ver.outputs.code }} \
+            --arg name "${{ steps.ver.outputs.name }}" \
+            --arg url "https://github.com/KevelTV/dealervpn-releases/releases/download/build-${{ github.run_number }}/stellar.apk" \
+            --arg sha "$(sha256sum stellar.apk | cut -d' ' -f1)" \
+            --argjson size "$(stat -c %s stellar.apk)" \
+            --arg notes "$(git log -1 --pretty=%s | head -c 300)" \
+            --argjson min "$MIN" \
+            '{versionCode:$code, versionName:$name, url:$url, sha256:$sha, size:$size, notes:$notes, minVersionCode:$min}' > latest.json
+          cat latest.json
+
+      - name: Релиз с APK
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: KevelTV/dealervpn-releases
+          token: ${{ secrets.RELEASE_REPO_PAT }}
+          tag_name: build-${{ github.run_number }}
+          name: Сборка ${{ steps.ver.outputs.name }}
+          body: APK для установки и обновления из игры.
+          make_latest: true
+          files: |
+            build/Android/stellar.apk
+            build/Android/latest.json
+
+      - name: Удалить старые релизы
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_PAT }}
+        run: |
+          gh release list -R KevelTV/dealervpn-releases --limit 100 --json tagName \
+            --jq '[.[] | .tagName | select(startswith("build-"))] | .[5:][]' | while read -r tag; do
+            gh release delete "$tag" -R KevelTV/dealervpn-releases --cleanup-tag --yes || true
+          done
