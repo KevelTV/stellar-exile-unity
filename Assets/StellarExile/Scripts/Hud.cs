@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-public class Hud : MonoBehaviour
+public partial class Hud : MonoBehaviour
 {
     // Коды действий в панели героя: уровень, звезда, навык (+k), снаряжение (+слот)
     public const int ActLevel = 0, ActStar = 1, ActSkill = 10, ActGear = 20;
@@ -82,6 +82,7 @@ public class Hud : MonoBehaviour
         BuildBaseTab();
         BuildEventWidgets();
         BuildBuildingCard();
+        BuildQuestPanel();
         BuildBuildingsTab();
         BuildArmyTab();
         BuildTechTab();
@@ -129,7 +130,14 @@ public class Hud : MonoBehaviour
         Put(quest, BottomLeft, BottomLeft, new Vector2(24f, NavH + 16f), new Vector2(660f, 96f));
         var questBg = quest.gameObject.AddComponent<Image>();
         questBg.color = new Color(0.03f, 0.06f, 0.11f, 0.65f);
-        questBg.raycastTarget = false;
+        // Тап по полосе открывает окно заданий; красная точка в углу: есть награда
+        quest.gameObject.AddComponent<Button>().onClick.AddListener(() => ShowQuests(QuestTabChapter));
+        var dot = Fx.UI("Dot", quest);
+        Put(dot, TopRight, TopRight, new Vector2(-8f, -8f), new Vector2(26f, 26f));
+        questDot = dot.gameObject.AddComponent<Image>();
+        questDot.color = Fx.Red;
+        questDot.raycastTarget = false;
+        questDot.gameObject.SetActive(false);
         missionText = MakeText(quest, "", 24, Fx.Amber, TextAnchor.MiddleLeft);
         missionText.horizontalOverflow = HorizontalWrapMode.Wrap;
         Fx.Stretch(missionText.rectTransform, 14f);
@@ -410,6 +418,7 @@ public class Hud : MonoBehaviour
     void ShowTab(int index)
     {
         if (index != TabBase) HideBuildingCard();
+        HideQuests();
         CloseHeroPanel();
         tab = index;
         for (int i = 0; i < tabs.Length; i++) tabs[i].gameObject.SetActive(i == tab);
@@ -484,6 +493,7 @@ public class Hud : MonoBehaviour
 
         UpdateEvent(s);
         if (cardIndex >= 0) RefreshCard();
+        UpdateQuestWidgets(s);
 
         // Здания
         canBuild = false;

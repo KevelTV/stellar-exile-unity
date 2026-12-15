@@ -77,15 +77,32 @@ public class GameBootstrap : MonoBehaviour
 
         hud = Hud.Create();
         hud.HuntLevel = state.monsterLevel;
-        hud.UpgradeClicked += i => Apply(GameRules.StartBuild(state, i));
-        hud.ResearchClicked += i => Apply(GameRules.StartResearch(state, i));
-        hud.TrainClicked += t => Apply(GameRules.StartTrain(state, t, GameRules.MaxTrain(state, t)));
+        hud.UpgradeClicked += i =>
+        {
+            bool ok = GameRules.StartBuild(state, i);
+            if (ok) Quests.Progress(state, Quests.Kind.Build);
+            Apply(ok);
+        };
+        hud.ResearchClicked += i =>
+        {
+            bool ok = GameRules.StartResearch(state, i);
+            if (ok) Quests.Progress(state, Quests.Kind.Research);
+            Apply(ok);
+        };
+        hud.TrainClicked += type =>
+        {
+            int count = GameRules.MaxTrain(state, type);
+            bool ok = GameRules.StartTrain(state, type, count);
+            if (ok) Quests.Progress(state, Quests.Kind.Train, count);
+            Apply(ok);
+        };
         hud.SpeedUpClicked += q => Apply(GameRules.SpeedUp(state, q));
         hud.HeroActionClicked += OnHeroAction;
         hud.RecruitClicked += OnRecruit;
         hud.HuntClicked += OnHunt;
         hud.ExpeditionClicked += OnExpedition;
         hud.WheelClicked += OnWheel;
+        hud.QuestClaimClicked += OnQuestClaim;
         map.DragStarted += hud.HideBuildingCard;
 
         // Панель выживания во вкладке «База» и дыхание экрана при нехватке воздуха
@@ -105,6 +122,9 @@ public class GameBootstrap : MonoBehaviour
         };
 
         CatchUp();
+
+        // Награда за вход ждёт: сразу показываем её, как ежедневное окно в других играх
+        if (Quests.LoginReady(state)) hud.ShowQuests(Hud.QuestTabLogin);
     }
 
     static T New<T>(string name) where T : Component => new GameObject(name).AddComponent<T>();
@@ -225,7 +245,19 @@ public class GameBootstrap : MonoBehaviour
         }
 
         if (!ok) return;
+        Quests.Progress(state, Quests.Kind.HeroUp);
         Haptics.Tick();
+        hud.FloatText(msg, Fx.Amber);
+        SaveAndRefresh();
+    }
+
+    // Игрок забрал награду в окне заданий
+    void OnQuestClaim(int category, int index)
+    {
+        string msg = Quests.Claim(state, category, index);
+        if (msg == null) return;
+        Haptics.Tick(30);
+        fx.Burst(reactor.transform.position, 12);
         hud.FloatText(msg, Fx.Amber);
         SaveAndRefresh();
     }
@@ -298,6 +330,7 @@ public class GameBootstrap : MonoBehaviour
         }
 
         state.expeditionCount++;
+        Quests.Progress(state, Quests.Kind.Expedition);
         if (state.expeditionCount % 5 == 0)
         {
             state.scrap += 300;
@@ -330,6 +363,7 @@ public class GameBootstrap : MonoBehaviour
         if (state.stamina < GameRules.HuntStamina) return;
         int unlocked = state.monsterLevel;
         bool win = GameRules.Hunt(state, level, out int dead, out int hurt, out string shardHero);
+        Quests.Progress(state, Quests.Kind.Hunt);
         string losses = (dead > 0 ? " · ПОГИБЛО: " + dead : "") +
                         (hurt > 0 ? " · РАНЕНО: " + hurt : "") +
                         (shardHero != null ? " · ОСКОЛОК: " + shardHero : "");

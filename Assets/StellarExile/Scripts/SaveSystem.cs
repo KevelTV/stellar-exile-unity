@@ -64,6 +64,16 @@ public class GameState
     public float coldAcc;               // дробный накопитель смертей (сейчас от нехватки O₂)
     public float oxygen = 1f;           // кислород 0..1, блок 6
     public float sanity = 1f;           // рассудок 0..1, блок 7
+
+    // Задания (см. Quests.cs)
+    public int[] qDaily = new int[Quests.KindCount];   // счётчики действий за сегодня
+    public int qDailyMask;              // какие ежедневные уже забраны (бит = номер)
+    public int qActivity;               // очки активности за сегодня
+    public int qChestMask;              // какие сундуки активности забраны
+    public long qDay = -1;              // день, за который считаются ежедневные
+    public long qChapterMask;           // какие цели глав уже забраны
+    public int loginStreak;             // дней входа подряд
+    public long loginDay = -1;          // день последней награды за вход
 }
 
 public static class SaveSystem

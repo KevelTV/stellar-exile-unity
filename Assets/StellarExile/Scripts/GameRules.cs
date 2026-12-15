@@ -90,6 +90,8 @@ public static class GameRules
         if (s.woundedCounts == null || s.woundedCounts.Length != TroopTypes)
             System.Array.Resize(ref s.woundedCounts, TroopTypes);
 
+        Quests.Normalize(s);
+
         // Миграция первой версии армии: старые солдаты становятся штурмовиками
         if (s.troops > 0) s.troopCounts[Infantry] += s.troops;
         s.troops = 0;
