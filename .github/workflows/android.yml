@@ -11,7 +11,11 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  # Публичный репозиторий, куда выкладываются сборки: основной репозиторий приватный
+  RELEASES_REPO: KevelTV/dealervpn-releases
 
 jobs:
   build:
@@ -28,18 +32,20 @@ jobs:
           key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-Android-
 
+      # Номер сборки растёт с каждым запуском: без этого Android не принимает обновление поверх
       - name: Версия
         id: ver
         run: |
           echo "code=$((100 + ${{ github.run_number }}))" >> "$GITHUB_OUTPUT"
           echo "name=0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
+      # Без постоянного ключа каждая сборка подписана новым случайным, и Android пишет «конфликт пакетов»
       - name: Проверка ключа подписи
         env:
           KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEY" ]; then
-            echo "::warning::Нет ключа подписи ANDROID_KEYSTORE_BASE64"
+            echo "::warning::Нет ключа подписи ANDROID_KEYSTORE_BASE64: APK подпишется временным ключом, и обновить его поверх старой версии не получится. Инструкция: Tools/Release/README.md"
           fi
 
       - uses: game-ci/unity-builder@v4
@@ -66,41 +72,67 @@ jobs:
           name: StellarExile-apk
           path: build/Android
 
+      # GameCI собирает в Docker под root: без этого runner не может создавать файлы в build/
+      - name: Права на папку сборки
+        run: sudo chown -R "$(id -u):$(id -g)" build
+
+      # latest.json читает игра: по нему она узнаёт о новой версии и находит APK
       - name: Описание обновления
         run: |
           cd build/Android
-          cp StellarExile.apk stellar.apk
           MIN=0
           if [ "${{ github.event.inputs.force }}" = "true" ]; then MIN=${{ steps.ver.outputs.code }}; fi
           jq -n \
             --argjson code ${{ steps.ver.outputs.code }} \
             --arg name "${{ steps.ver.outputs.name }}" \
-            --arg url "https://github.com/KevelTV/dealervpn-releases/releases/download/build-${{ github.run_number }}/stellar.apk" \
-            --arg sha "$(sha256sum stellar.apk | cut -d' ' -f1)" \
-            --argjson size "$(stat -c %s stellar.apk)" \
+            --arg url "https://github.com/${{ env.RELEASES_REPO }}/releases/download/stellar-build-${{ github.run_number }}/StellarExile.apk" \
+            --arg sha "$(sha256sum StellarExile.apk | cut -d' ' -f1)" \
+            --argjson size "$(stat -c %s StellarExile.apk)" \
             --arg notes "$(git log -1 --pretty=%s | head -c 300)" \
             --argjson min "$MIN" \
             '{versionCode:$code, versionName:$name, url:$url, sha256:$sha, size:$size, notes:$notes, minVersionCode:$min}' > latest.json
           cat latest.json
 
+      - name: Проверка токена релизов
+        env:
+          T: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$T" ]; then
+            echo "::error::Нет секрета RELEASES_TOKEN: токен с правом записи в ${{ env.RELEASES_REPO }}. Инструкция: Tools/Release/README.md"
+            exit 1
+          fi
+
+      # APK лежит в релизе с номером сборки и не меняется
       - name: Релиз с APK
         uses: softprops/action-gh-release@v2
         with:
-          repository: KevelTV/dealervpn-releases
-          token: ${{ secrets.RELEASE_REPO_PAT }}
-          tag_name: build-${{ github.run_number }}
-          name: Сборка ${{ steps.ver.outputs.name }}
-          body: APK для установки и обновления из игры.
-          make_latest: true
-          files: |
-            build/Android/stellar.apk
-            build/Android/latest.json
+          repository: ${{ env.RELEASES_REPO }}
+          token: ${{ secrets.RELEASES_TOKEN }}
+          tag_name: stellar-build-${{ github.run_number }}
+          name: Stellar Exile ${{ steps.ver.outputs.name }}
+          body: APK игры Stellar Exile для установки и обновления из игры.
+          make_latest: false
+          files: build/Android/StellarExile.apk
 
-      - name: Удалить старые релизы
+      # Указатель на свежую сборку: релиз с постоянным тегом, в нём только latest.json.
+      # Не «latest» самого GitHub, чтобы не мешать другим приложениям в этом репозитории
+      - name: Указатель на последнюю версию
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ env.RELEASES_REPO }}
+          token: ${{ secrets.RELEASES_TOKEN }}
+          tag_name: stellar-latest
+          name: "Stellar Exile: последняя версия"
+          body: Служебный релиз. Файл latest.json читает игра, чтобы найти обновление.
+          make_latest: false
+          files: build/Android/latest.json
+
+      # Хватит пяти последних сборок
+      - name: Удалить старые сборки
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_REPO_PAT }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          gh release list -R KevelTV/dealervpn-releases --limit 100 --json tagName \
-            --jq '[.[] | .tagName | select(startswith("build-"))] | .[5:][]' | while read -r tag; do
-            gh release delete "$tag" -R KevelTV/dealervpn-releases --cleanup-tag --yes || true
+          gh release list --repo "${{ env.RELEASES_REPO }}" --limit 100 --json tagName \
+            --jq '[.[] | .tagName | select(startswith("stellar-build-"))] | .[5:][]' | while read -r tag; do
+            gh release delete "$tag" --repo "${{ env.RELEASES_REPO }}" --cleanup-tag --yes || true
           done

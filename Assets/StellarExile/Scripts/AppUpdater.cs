@@ -12,8 +12,9 @@ using UnityEngine.Networking;
 // GameObject обязан называться "AppUpdater": по этому имени Java присылает результат установки
 public class AppUpdater : MonoBehaviour
 {
-    // Адрес индекса. GitHub сам отдаёт файл из последнего релиза по ссылке «latest»
-    public const string IndexUrl = "https://github.com/KevelTV/dealervpn-releases/releases/latest/download/latest.json";
+    // Адрес индекса обновлений. Основной репозиторий приватный, поэтому релизы лежат в публичном.
+    // Файл latest.json живёт в релизе с постоянным тегом stellar-latest: его CI перезаписывает каждой сборкой
+    public const string IndexUrl = "https://github.com/KevelTV/dealervpn-releases/releases/download/stellar-latest/latest.json";
 
     const float AutoCheckHours = 6f;          // как часто проверять само при запуске
     const string LastCheckKey = "upd_last_check";

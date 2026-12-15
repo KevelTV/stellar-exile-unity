@@ -5,17 +5,32 @@
 запуске CI. Android видит другого автора и не ставит APK поверх старого. К тому же номер сборки
 (versionCode) всегда был 1. Теперь CI подписывает сборки одним постоянным ключом и увеличивает номер.
 
+## Где что лежит
+- Основной репозиторий приватный. Там код и сборка (GitHub Actions).
+- Готовые APK и файл `latest.json` CI выкладывает в **публичный** репозиторий `KevelTV/dealervpn-releases`:
+  игра скачивает обновление по обычной ссылке, а токена в игре нет.
+  - релиз `stellar-build-N`: APK сборки N, не меняется;
+  - релиз `stellar-latest`: только `latest.json`, перезаписывается каждой сборкой (его читает игра);
+  - остаются 5 последних сборок. Релизы DealerVPN в том же репозитории CI не трогает (теги с префиксом `stellar-`).
+
 ## Настройка (один раз)
-1. Termux: `pkg install openjdk-17`, затем `sh Tools/Release/make_keystore.sh`.
-   Скрипт создаёт ключ и добавляет четыре секрета в репозиторий (если установлен и авторизован `gh`),
+1. **Ключ подписи.** Termux: `pkg install openjdk-17`, затем `sh Tools/Release/make_keystore.sh`.
+   Скрипт создаёт ключ и добавляет секреты `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`,
+   `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS` (если установлен и авторизован `gh`),
    иначе покажет, что вставить вручную. **Сохрани копию папки `~/stellar_signing`.**
-2. Репозиторий должен быть публичным: игра скачивает обновление по обычной ссылке GitHub Releases.
-3. Запушь изменения. CI соберёт APK, подпишет ключом и выложит релиз `build-N` с `stellar.apk` и `latest.json`.
+2. **Токен для релизов.** GitHub, Settings (профиль), Developer settings, Personal access tokens,
+   Fine-grained tokens, Generate new token: владелец `KevelTV`, Repository access: Only select repositories,
+   выбрать `dealervpn-releases`, Permissions: Repository permissions, **Contents: Read and write**.
+   Скопируй токен и добавь в основной репозиторий секретом `RELEASES_TOKEN`
+   (Settings, Secrets and variables, Actions, New repository secret).
+   Если токен для этого репозитория у тебя уже есть под другим именем, поменяй имя секрета в `android.yml`
+   (четыре места со словом `RELEASES_TOKEN`).
+3. Запушь изменения. CI соберёт APK, подпишет и выложит релизы.
 4. **Один раз удали старую версию игры и поставь новую** (прежний APK подписан случайным ключом).
    Прогресс при этом сбросится один раз. Дальше удалять игру не придётся.
 
 ## Как обновляется игра
-- При запуске (не чаще раза в 6 часов) игра читает `latest.json` из последнего релиза.
+- При запуске (не чаще раза в 6 часов) игра читает `latest.json` из релиза `stellar-latest`.
 - Если там номер больше установленного, показывает окно «Доступно обновление».
 - Кнопка с версией (справа под шапкой) проверяет обновления вручную.
 - Игра скачивает APK, проверяет размер и SHA-256, сохраняет игру и просит Android установить поверх.
@@ -27,20 +42,10 @@ GitHub, Actions, Android APK, Run workflow, галочка «Обязатель�
 пока игрок не обновится (старые сборки блокируются через `minVersionCode`).
 
 ## Если что-то не так
+- В логе `***.apk` или `***` вместо слов: GitHub скрывает любой текст, совпадающий с секретом
+  (алиас ключа `stellar` тоже секрет). Это только отображение, на работу не влияет.
+- `Permission denied` при копировании в `build/`: сборка в Docker идёт под root. В `android.yml` для этого есть шаг `chown`.
 - «Приложение не установлено / конфликт пакетов»: установлена сборка с другим ключом, удали её один раз.
-- Окно обновления не появляется: репозиторий приватный, или в релизе нет `latest.json`
-  (адрес задан в `AppUpdater.IndexUrl`).
+- Окно обновления не появляется: нет релиза `stellar-latest` с `latest.json` в `dealervpn-releases`,
+  или репозиторий релизов приватный. Адрес задан в `AppUpdater.IndexUrl`.
 - Ошибка контрольной суммы: файл скачался не целиком, нажми «Повторить».
-
-
-# 1. Проверить, какие remote есть (чтобы понять, какой репозиторий ваш)
-git remote -v
-
-# 2. Загрузить все четыре секрета с явным указанием репозитория
-gh secret set ANDROID_KEYSTORE_BASE64 -R KevelTV/stellar-exile-unity < ~/stellar_signing/keystore_base64.txt
-gh secret set ANDROID_KEYSTORE_PASS -R KevelTV/stellar-exile-unity --body "$(grep ANDROID_KEYSTORE_PASS ~/stellar_signing/passwords.txt | cut -d= -f2)"
-gh secret set ANDROID_KEYALIAS_NAME -R KevelTV/stellar-exile-unity --body "stellar"
-gh secret set ANDROID_KEYALIAS_PASS -R KevelTV/stellar-exile-unity --body "$(grep ANDROID_KEYALIAS_PASS ~/stellar_signing/passwords.txt | cut -d= -f2)"
-
-# 3. Проверить, что секреты появились
-gh secret list -R KevelTV/stellar-exile-unity
